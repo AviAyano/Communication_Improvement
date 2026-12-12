@@ -3,8 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-
 import { ConversationGoal } from '../model/types';
 import { theme } from '../theme/colors';
 
-// v1 placeholder: adults add conversation goals. Stored in memory only for now;
-// encrypted on-device storage comes in the next step.
+// Adults add conversation goals. Saved on the device only. The first goal is the active one.
 export default function AdultArea({
   goals,
   setGoals,
@@ -16,6 +15,7 @@ export default function AdultArea({
 }) {
   const [title, setTitle] = useState('');
   const [topic, setTopic] = useState('');
+  const [phrase, setPhrase] = useState('');
 
   const add = () => {
     if (!title.trim()) return;
@@ -28,7 +28,7 @@ export default function AdultArea({
         title: title.trim(),
         topic: topic.trim() || undefined,
         targetSkill: 'custom',
-        examplePhrases: [],
+        examplePhrases: phrase.trim() ? [phrase.trim()] : [],
         difficulty: 1,
         active: true,
         createdAt: new Date().toISOString(),
@@ -36,6 +36,7 @@ export default function AdultArea({
     ]);
     setTitle('');
     setTopic('');
+    setPhrase('');
   };
 
   return (
@@ -48,6 +49,7 @@ export default function AdultArea({
       </View>
       <TextInput placeholder="יעד (למשל: לבקש משהו במשפט מלא)" value={title} onChangeText={setTitle} style={styles.input} />
       <TextInput placeholder="נושא (למשל: ארוחת בוקר)" value={topic} onChangeText={setTopic} style={styles.input} />
+      <TextInput placeholder="משפט לתרגול (למשל: אני רוצה מים בבקשה)" value={phrase} onChangeText={setPhrase} style={styles.input} />
       <Pressable onPress={add} style={styles.add}>
         <Text style={{ color: 'white', fontSize: 16, fontWeight: '600' }}>הוספת יעד</Text>
       </Pressable>
@@ -56,6 +58,10 @@ export default function AdultArea({
           <View key={g.id} style={styles.goal}>
             <Text style={styles.goalTitle}>{g.title}</Text>
             {g.topic ? <Text style={styles.goalTopic}>נושא: {g.topic}</Text> : null}
+            {g.examplePhrases[0] ? <Text style={styles.goalTopic}>משפט: {g.examplePhrases[0]}</Text> : null}
+            <Pressable onPress={() => setGoals(goals.filter((x) => x.id !== g.id))} accessibilityLabel="מחיקת יעד">
+              <Text style={[styles.goalTopic, { color: theme.danger }]}>מחיקה</Text>
+            </Pressable>
           </View>
         ))}
       </ScrollView>

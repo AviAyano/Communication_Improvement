@@ -11,6 +11,7 @@ type Props = {
   setErase: (e: boolean) => void;
   onUndo: () => void;
   onClear: () => void;
+  onSave: () => void;
   canUndo: boolean;
 };
 
@@ -36,7 +37,7 @@ export default function Toolbar(p: Props) {
           );
         })}
       </ScrollView>
-      <View style={styles.row}>
+      <View style={[styles.row, { flexWrap: 'wrap', rowGap: 8 }]}>
         {brushSizes.map((w) => (
           <Pressable
             key={w}
@@ -57,9 +58,25 @@ export default function Toolbar(p: Props) {
         ))}
         <ToolButton label="מחק" emoji="🧽" active={p.erase} onPress={() => p.setErase(!p.erase)} />
         <ToolButton label="בטל" emoji="↩️" onPress={p.onUndo} disabled={!p.canUndo} />
-        <ToolButton label="דף חדש" emoji="🗑️" onLongPress={p.onClear} hint="לחיצה ארוכה" />
+        <ToolButton label="מחיקת הדמות" emoji="🗑️" onPress={p.onClear} disabled={!p.canUndo} />
+        <SaveButton onPress={p.onSave} disabled={!p.canUndo} />
       </View>
     </View>
+  );
+}
+
+function SaveButton({ onPress, disabled }: { onPress: () => void; disabled: boolean }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="שמירה, והדמות מתעוררת לחיים"
+      onPress={onPress}
+      disabled={disabled}
+      style={[styles.save, disabled && { opacity: 0.35 }]}
+    >
+      <Text style={styles.emoji}>✨</Text>
+      <Text style={styles.saveText}>שמירה</Text>
+    </Pressable>
   );
 }
 
@@ -110,4 +127,14 @@ const styles = StyleSheet.create({
   },
   selected: { borderColor: theme.accent, transform: [{ scale: 1.08 }] },
   emoji: { fontSize: 26 },
+  save: {
+    height: 56,
+    paddingHorizontal: 16,
+    borderRadius: 16,
+    backgroundColor: '#81C784',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  saveText: { fontSize: 18, fontWeight: '700', color: 'white' },
 });
