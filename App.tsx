@@ -1,6 +1,6 @@
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
-import { Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
 import AdultArea from './src/components/AdultArea';
 import AliveCharacter, { Mood } from './src/components/AliveCharacter';
 import ConfirmDelete from './src/components/ConfirmDelete';
@@ -77,6 +77,7 @@ export default function App() {
 
   return (
     <SafeAreaView style={styles.root}>
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <StatusBar style="dark" />
       <View style={{ flex: 1 }}>
         {mode === 'draw' ? (
@@ -149,6 +150,7 @@ export default function App() {
         </View>
       )}
 
+      </KeyboardAvoidingView>
       <ConfirmDelete visible={confirmOpen} onYes={deleteCharacter} onNo={() => setConfirmOpen(false)} />
       <ParentGate
         visible={gateOpen}

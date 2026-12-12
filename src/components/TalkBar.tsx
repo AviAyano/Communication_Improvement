@@ -1,7 +1,7 @@
 import * as Speech from 'expo-speech';
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, Text, View } from 'react-native';
-import { ChildTurn, greeting, initialState, nextLine } from '../engine/conversation';
+import { Animated, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ChildTurn, greeting, initialState, nextLine, nextLineFromText } from '../engine/conversation';
 import { useListenTurn } from '../hooks/useListenTurn';
 import { ConversationGoal } from '../model/types';
 import { voicePresets } from '../model/voices';
@@ -22,6 +22,8 @@ type Props = {
 export default function TalkBar({ goal, voiceId, setVoiceId, onMood, onBubble }: Props) {
   const [speaking, setSpeaking] = useState(false);
   const [yourTurn, setYourTurn] = useState(false);
+  const [typing, setTyping] = useState(false);
+  const [draft, setDraft] = useState('');
   const conv = useRef(initialState);
   const voice = voicePresets.find((v) => v.id === voiceId) ?? voicePresets[0];
   const voiceRef = useRef(voice);
@@ -53,6 +55,16 @@ export default function TalkBar({ goal, voiceId, setVoiceId, onMood, onBubble }:
     const { text, state } = nextLine(conv.current, t, goal);
     conv.current = state;
     say(text);
+  };
+
+  // typed turn: the character reacts to the actual words
+  const sendTyped = () => {
+    const text = draft.trim();
+    if (!text) return;
+    setDraft('');
+    const { text: reply, state } = nextLineFromText(conv.current, text, goal);
+    conv.current = state;
+    say(reply);
   };
 
   const { listening, denied, start, stop } = useListenTurn(onTurn);
@@ -102,6 +114,7 @@ export default function TalkBar({ goal, voiceId, setVoiceId, onMood, onBubble }:
   }, [denied]);
 
   return (
+    <>
     <View style={styles.wrap}>
       <View style={styles.voices}>
         {voicePresets.map((v) => (
@@ -126,7 +139,38 @@ export default function TalkBar({ goal, voiceId, setVoiceId, onMood, onBubble }:
           <Text style={styles.micEmoji}>{listening ? '👂' : speaking ? '💬' : '🎤'}</Text>
         </Pressable>
       </Animated.View>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={typing ? 'סגירת ההקלדה' : 'לכתוב לדמות במקום לדבר'}
+        onPress={() => setTyping(!typing)}
+        style={[styles.voice, typing && styles.voiceOn]}
+      >
+        <Text style={styles.voiceEmoji}>⌨️</Text>
+      </Pressable>
     </View>
+    {typing ? (
+      <View style={styles.typeBar}>
+        <Pressable
+          onPress={sendTyped}
+          style={[styles.send, !draft.trim() && { opacity: 0.4 }]}
+          accessibilityRole="button"
+          accessibilityLabel="שליחה לדמות"
+        >
+          <Text style={styles.sendText}>שליחה</Text>
+        </Pressable>
+        <TextInput
+          value={draft}
+          onChangeText={setDraft}
+          onSubmitEditing={sendTyped}
+          placeholder="מה רוצים להגיד לדמות?"
+          returnKeyType="send"
+          autoFocus
+          style={styles.typeInput}
+          accessibilityLabel="כתיבה לדמות"
+        />
+      </View>
+    ) : null}
+    </>
   );
 }
 
@@ -160,4 +204,20 @@ const styles = StyleSheet.create({
   micListening: { backgroundColor: '#81C784' },
   micSpeaking: { backgroundColor: '#7FB3D5' },
   micEmoji: { fontSize: 38 },
+  typeBar: {
+    position: 'absolute',
+    left: 12,
+    right: 12,
+    bottom: 12,
+    flexDirection: 'row',
+    gap: 8,
+    backgroundColor: 'white',
+    borderRadius: 18,
+    padding: 8,
+    borderWidth: 2,
+    borderColor: theme.toolbarBorder,
+  },
+  typeInput: { flex: 1, minWidth: 0, fontSize: 20, paddingHorizontal: 10, textAlign: 'right', color: theme.text },
+  send: { backgroundColor: theme.accent, borderRadius: 12, paddingHorizontal: 16, justifyContent: 'center' },
+  sendText: { color: 'white', fontSize: 18, fontWeight: '700' },
 });
