@@ -2,7 +2,9 @@ import * as Speech from 'expo-speech';
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ChildTurn, greeting, initialState, nextLine, nextLineFromText } from '../engine/conversation';
+import { worldById, WorldId } from '../engine/worlds';
 import { useListenTurn } from '../hooks/useListenTurn';
+import { speakLikeCartoon, useBestVoice } from '../voice/cartoonVoice';
 import { ConversationGoal } from '../model/types';
 import { voicePresets } from '../model/voices';
 import { theme } from '../theme/colors';
@@ -14,12 +16,14 @@ type Props = {
   setVoiceId: (id: string) => void;
   onMood: (m: Mood) => void;
   onBubble: (text: string | null) => void;
+  world: WorldId;
+  setWorld: (w: WorldId) => void;
 };
 
 // Conversation controls shown once the character is alive.
 // Flow: character greets -> mic pulses "your turn" -> child talks -> the turn ends
 // by itself after a pause (or by tapping again) -> character answers -> repeat.
-export default function TalkBar({ goal, voiceId, setVoiceId, onMood, onBubble }: Props) {
+export default function TalkBar({ goal, voiceId, setVoiceId, onMood, onBubble, world, setWorld }: Props) {
   const [speaking, setSpeaking] = useState(false);
   const [yourTurn, setYourTurn] = useState(false);
   const [typing, setTyping] = useState(false);
@@ -29,6 +33,8 @@ export default function TalkBar({ goal, voiceId, setVoiceId, onMood, onBubble }:
   const voiceRef = useRef(voice);
   voiceRef.current = voice;
   const pulse = useRef(new Animated.Value(1)).current;
+
+  const bestVoice = useBestVoice('he');
 
   const say = (text: string) => {
     Speech.stop();
@@ -41,14 +47,7 @@ export default function TalkBar({ goal, voiceId, setVoiceId, onMood, onBubble }:
       setYourTurn(true);
       onMood('idle');
     };
-    Speech.speak(text, {
-      language: 'he-IL',
-      pitch: voiceRef.current.pitch,
-      rate: voiceRef.current.rate,
-      onDone: done,
-      onStopped: done,
-      onError: done,
-    });
+    speakLikeCartoon(text, { preset: voiceRef.current, voice: bestVoice, onDone: done });
   };
 
   const onTurn = (t: ChildTurn) => {
@@ -64,8 +63,17 @@ export default function TalkBar({ goal, voiceId, setVoiceId, onMood, onBubble }:
     setDraft('');
     const { text: reply, state } = nextLineFromText(conv.current, text, goal);
     conv.current = state;
+    if (state.world !== world) setWorld(state.world);
     say(reply);
   };
+
+  // world picked from the bar (not from words): announce the trip
+  useEffect(() => {
+    if (world === conv.current.world) return;
+    conv.current = { ...conv.current, world };
+    const w = worldById(world);
+    say(w.chat.length ? `${w.enter[0]} ${w.chat[0]}` : w.enter[0]);
+  }, [world]);
 
   const { listening, denied, start, stop } = useListenTurn(onTurn);
 

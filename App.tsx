@@ -1,6 +1,6 @@
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, SafeAreaView, StyleSheet, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
 import AdultArea from './src/components/AdultArea';
 import AliveCharacter, { Mood } from './src/components/AliveCharacter';
 import ConfirmDelete from './src/components/ConfirmDelete';
@@ -8,6 +8,8 @@ import DrawingCanvas from './src/components/DrawingCanvas';
 import ParentGate from './src/components/ParentGate';
 import TalkBar from './src/components/TalkBar';
 import Toolbar from './src/components/Toolbar';
+import WorldBackground from './src/components/WorldBackground';
+import { WorldId, worlds } from './src/engine/worlds';
 import { ConversationGoal, Stroke } from './src/model/types';
 import { voicePresets } from './src/model/voices';
 import { load, save } from './src/storage';
@@ -30,6 +32,7 @@ export default function App() {
   const [mood, setMood] = useState<Mood>('idle');
   const [bubble, setBubble] = useState<string | null>(null);
   const [saved, setSaved] = useState<Stroke[] | null>(null);
+  const [world, setWorld] = useState<WorldId>('plain');
 
   // restore the saved character, voice and goals from the device
   useEffect(() => {
@@ -66,6 +69,7 @@ export default function App() {
     setSaved(null);
     setBubble(null);
     setMood('idle');
+    setWorld('plain');
     setMode('draw');
   };
 
@@ -90,13 +94,16 @@ export default function App() {
           />
         ) : (
           <>
-            <AliveCharacter strokes={strokes} mood={mood} bubble={bubble} />
+            <WorldBackground world={world} />
+            <AliveCharacter strokes={strokes} mood={mood} bubble={bubble} world={world} />
             <TalkBar
               goal={activeGoal}
               voiceId={voiceId}
               setVoiceId={setVoiceId}
               onMood={setMood}
               onBubble={setBubble}
+              world={world}
+              setWorld={setWorld}
             />
           </>
         )}
@@ -125,12 +132,27 @@ export default function App() {
           onSave={bringToLife}
         />
       ) : (
+        <View style={styles.aliveWrap}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.worldRow}>
+          {[{ id: 'plain' as WorldId, emoji: '🎨', labelHe: 'דף הציור' }, ...worlds].map((w) => (
+            <Pressable
+              key={w.id}
+              onPress={() => setWorld(w.id)}
+              style={[styles.worldBtn, world === w.id && styles.worldOn]}
+              accessibilityRole="button"
+              accessibilityLabel={`לעבור לעולם: ${w.labelHe}`}
+            >
+              <Text style={{ fontSize: 24 }}>{w.emoji}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
         <View style={styles.aliveBar}>
           <Pressable
             style={styles.aliveBtn}
             onPress={() => {
               setBubble(null);
               setMood('idle');
+              setWorld('plain');
               setMode('draw');
             }}
             accessibilityRole="button"
@@ -147,6 +169,7 @@ export default function App() {
           >
             <Text style={styles.aliveEmoji}>🗑️</Text>
           </Pressable>
+        </View>
         </View>
       )}
 
@@ -167,13 +190,23 @@ export default function App() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.canvas },
   gear: { position: 'absolute', left: 12, top: 12, padding: 8 },
+  aliveWrap: { backgroundColor: theme.toolbar, borderTopWidth: 2, borderColor: theme.toolbarBorder },
+  worldRow: { gap: 8, paddingHorizontal: 12, paddingTop: 10 },
+  worldBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: 'white',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 3,
+    borderColor: 'transparent',
+  },
+  worldOn: { borderColor: theme.accent },
   aliveBar: {
     flexDirection: 'row',
     gap: 12,
     padding: 12,
-    backgroundColor: theme.toolbar,
-    borderTopWidth: 2,
-    borderColor: theme.toolbarBorder,
     justifyContent: 'center',
   },
   aliveBtn: {

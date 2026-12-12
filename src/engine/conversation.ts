@@ -1,4 +1,5 @@
 import { ConversationGoal } from '../model/types';
+import { detectWorld, WorldId, worldById } from './worlds';
 
 // On-device conversation engine (v0.2).
 // The character does NOT understand words yet: it knows whether the child spoke,
@@ -7,9 +8,9 @@ import { ConversationGoal } from '../model/types';
 // A speech-to-text + AI step can later replace `nextLine` without changing the UI.
 
 export type ChildTurn = { spoke: boolean; durationSec: number };
-export type ConversationState = { turn: number; silentInRow: number; childName?: string };
+export type ConversationState = { turn: number; silentInRow: number; childName?: string; world: WorldId };
 
-export const initialState: ConversationState = { turn: 0, silentInRow: 0 };
+export const initialState: ConversationState = { turn: 0, silentInRow: 0, world: 'plain' };
 
 const praise = ['כל הכבוד!', 'איזה יופי!', 'כיף לי לשמוע אותך!', 'מעולה!', 'וואו, יפה מאוד!'];
 const longPraise = ['איזה משפט ארוך ויפה!', 'וואו, אמרת המון! כל הכבוד!'];
@@ -107,6 +108,12 @@ export function nextLineFromText(
     return done(`וואו${name}! אמרת את זה בדיוק נכון, כמו שתרגלנו! אני גאה בך.`);
   }
 
+  // 1b. an interest world: travel there (or keep chatting there)
+  const found = detectWorld(t);
+  if (found && found.id !== state.world) {
+    return done(`${pick(found.enter, turn)} ${pick(found.chat, turn)}`, { world: found.id });
+  }
+
   // 2. child tells their name
   const nm = t.match(/(?:קוראים לי|השם שלי|שמי|אני)\s+([א-תa-zA-Z]{2,12})$/);
   if (nm && /קוראים לי|השם שלי|שמי/.test(t)) {
@@ -153,7 +160,13 @@ export function nextLineFromText(
     return done(`${t}! איזו מילה יפה. אפשר להגיד משפט שלם עם המילה "${t}"?`);
   }
 
-  // 10. otherwise: echo back and continue the goal script
+  // 10. inside a world (and no goal topic): keep playing there
+  if (state.world !== 'plain' && !goal?.topic) {
+    const w = worldById(state.world);
+    return done(`${pick(praise, turn)} ${pick(w.chat, turn)}`);
+  }
+
+  // 11. otherwise: echo back and continue the goal script
   const next = nextLine(state, { spoke: true, durationSec: words.length / 2 }, goal);
   return { text: `אמרת: "${raw.trim()}". ${next.text}`, state: next.state };
 }
