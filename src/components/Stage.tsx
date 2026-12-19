@@ -15,10 +15,11 @@ type Props = {
   bubble: string | null;
   actions: Record<string, Action>;
   props: Prop[];
+  spot?: string | null; // an object the character is talking about, e.g. 🍊
 };
 
 // Lays the characters out side by side and draws story props around them.
-export default function Stage({ characters, activeId, setActiveId, mood, world, bubble, actions, props }: Props) {
+export default function Stage({ characters, activeId, setActiveId, mood, world, bubble, actions, props, spot }: Props) {
   const [size, setSize] = useState({ w: 0, h: 0 });
   const frames = useMemo(() => layout(characters, size.w, size.h), [characters, size.w, size.h]);
   const active = frames.find((f) => f.id === activeId) ?? frames[0];
@@ -48,6 +49,7 @@ export default function Stage({ characters, activeId, setActiveId, mood, world, 
       })}
       {active && props.includes('ball') ? <Ball frame={active.frame} /> : null}
       {active && props.includes('shot') ? <Shot frame={active.frame} w={size.w} h={size.h} /> : null}
+      {active && spot ? <Spot key={spot + active.id} emoji={spot} frame={active.frame} /> : null}
       {props.includes('notes') ? <Floaters emoji={['🎵', '🎶', '🎵']} w={size.w} h={size.h} /> : null}
       {props.includes('confetti') ? <Floaters emoji={['🎉', '⭐', '🎊', '✨']} w={size.w} h={size.h} /> : null}
       {bubble ? (
@@ -146,6 +148,31 @@ function Shot({ frame, w, h }: { frame: Frame; w: number; h: number }) {
   const translateX = v.interpolate({ inputRange: [0, 1], outputRange: [0, tx - sx] });
   const translateY = v.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, ty - sy - 120, ty - sy] });
   return <Animated.Text style={[styles.prop, { left: sx, top: sy, fontSize: 36, transform: [{ translateX }, { translateY }] }]}>🏀</Animated.Text>;
+}
+
+// the object the character mentioned pops up next to it and bobs gently
+function Spot({ emoji, frame }: { emoji: string; frame: Frame }) {
+  const pop = useRef(new Animated.Value(0)).current;
+  const bob = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.spring(pop, { toValue: 1, friction: 4, useNativeDriver: true }).start();
+    const a = Animated.loop(
+      Animated.sequence([
+        Animated.timing(bob, { toValue: 1, duration: 900, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+        Animated.timing(bob, { toValue: 0, duration: 900, easing: Easing.inOut(Easing.sin), useNativeDriver: true }),
+      ]),
+    );
+    a.start();
+    return () => a.stop();
+  }, []);
+  const translateY = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -12] });
+  return (
+    <Animated.Text
+      style={[styles.prop, { left: frame.x + frame.w / 2 - 36, top: frame.y - 90, fontSize: 64, transform: [{ scale: pop }, { translateY }] }]}
+    >
+      {emoji}
+    </Animated.Text>
+  );
 }
 
 function Floaters({ emoji, w, h }: { emoji: string[]; w: number; h: number }) {

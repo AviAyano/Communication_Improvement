@@ -42,7 +42,9 @@ const PRONOUNCE: Record<string, string> = {
 };
 
 export function forSpeech(text: string): string {
-  return text.replace(/[א-ת]+/g, (w) => PRONOUNCE[w] ?? w);
+  return text
+    .replace(/[\u2600-\u27BF\u2B00-\u2BFF\uFE0F\u200D]|[\uD83C-\uDBFF][\uDC00-\uDFFF]/g, '') // never read emoji names aloud
+    .replace(/[א-ת]+/g, (w) => PRONOUNCE[w] ?? w);
 }
 
 /** Splits text into short spoken chunks (sentences and comma phrases). */

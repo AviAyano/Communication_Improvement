@@ -1,6 +1,6 @@
 import * as Speech from 'expo-speech';
 import React, { useEffect, useRef, useState } from 'react';
-import { Animated, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Animated, Keyboard, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ChildTurn, greeting, initialState, nextLine, nextLineFromText } from '../engine/conversation';
 import { worldById, WorldId } from '../engine/worlds';
 import { Listener } from '../hooks/useListenTurn';
@@ -22,16 +22,18 @@ type Props = {
   onInteract?: (source: 'mic' | 'type') => void; // child takes a turn
   listener: Listener; // shared microphone (also used by stories)
   turnRef: React.MutableRefObject<((t: ChildTurn) => void) | null>;
+  onShow?: (emoji: string) => void; // show an object on stage (e.g. an orange fish)
 };
 
 // Conversation controls shown once the character is alive.
 // Flow: character greets -> mic pulses "your turn" -> child talks -> the turn ends
 // by itself after a pause (or by tapping again) -> character answers -> repeat.
-export default function TalkBar({ goal, voiceId, setVoiceId, onMood, onBubble, world, setWorld, characterName, onInteract, listener, turnRef }: Props) {
+export default function TalkBar({ goal, voiceId, setVoiceId, onMood, onBubble, world, setWorld, characterName, onInteract, listener, turnRef, onShow }: Props) {
   const [speaking, setSpeaking] = useState(false);
   const [yourTurn, setYourTurn] = useState(false);
   const [typing, setTyping] = useState(false);
   const [draft, setDraft] = useState('');
+  const [voicesOpen, setVoicesOpen] = useState(false);
   const conv = useRef({ ...initialState, world });
   const voice = voicePresets.find((v) => v.id === voiceId) ?? voicePresets[0];
   const voiceRef = useRef(voice);
@@ -66,7 +68,9 @@ export default function TalkBar({ goal, voiceId, setVoiceId, onMood, onBubble, w
     if (!text) return;
     onInteract?.('type');
     setDraft('');
-    const { text: reply, state } = nextLineFromText(conv.current, text, goal);
+    Keyboard.dismiss();
+    const { text: reply, state, show } = nextLineFromText(conv.current, text, goal);
+    if (show) onShow?.(show);
     conv.current = state;
     if (state.world !== world) setWorld(state.world);
     say(reply);
@@ -136,24 +140,40 @@ export default function TalkBar({ goal, voiceId, setVoiceId, onMood, onBubble, w
   return (
     <>
     <View style={styles.wrap}>
-      <View style={styles.voices}>
-        {voicePresets.map((v) => (
-          <Pressable
-            key={v.id}
-            accessibilityRole="button"
-            accessibilityLabel={`קול ${v.labelHe}`}
-            onPress={() => {
-              onInteract?.('type'); // stops a running story
-              if (listening) stop();
-              setVoiceId(v.id);
-              voiceRef.current = v;
-              say('זה הקול החדש שלי! מה דעתך?');
-            }}
-            style={[styles.voice, v.id === voiceId && styles.voiceOn]}
-          >
-            <Text style={styles.voiceEmoji}>{v.emoji}</Text>
-          </Pressable>
-        ))}
+      {/* one small button with the current voice; tap to choose another */}
+      <View style={styles.voiceWrap}>
+        {voicesOpen ? (
+          <View style={styles.voiceMenu}>
+            {voicePresets
+              .filter((v) => v.id !== voiceId)
+              .map((v) => (
+                <Pressable
+                  key={v.id}
+                  accessibilityRole="button"
+                  accessibilityLabel={`קול ${v.labelHe}`}
+                  onPress={() => {
+                    onInteract?.('type'); // stops a running story
+                    if (listening) stop();
+                    setVoiceId(v.id);
+                    voiceRef.current = v;
+                    setVoicesOpen(false);
+                    say('זה הקול החדש שלי! מה דעתך?');
+                  }}
+                  style={styles.voice}
+                >
+                  <Text style={styles.voiceEmoji}>{v.emoji}</Text>
+                </Pressable>
+              ))}
+          </View>
+        ) : null}
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`החלפת קול, עכשיו: ${voice.labelHe}`}
+          onPress={() => setVoicesOpen(!voicesOpen)}
+          style={[styles.voice, styles.voiceOn]}
+        >
+          <Text style={styles.voiceEmoji}>{voice.emoji}</Text>
+        </Pressable>
       </View>
       <Animated.View style={{ transform: [{ scale: pulse }] }}>
         <Pressable
@@ -177,6 +197,17 @@ export default function TalkBar({ goal, voiceId, setVoiceId, onMood, onBubble, w
     {typing ? (
       <View style={styles.typeBar}>
         <Pressable
+          onPress={() => {
+            Keyboard.dismiss();
+            setTyping(false);
+          }}
+          style={styles.closeType}
+          accessibilityRole="button"
+          accessibilityLabel="סגירת המקלדת"
+        >
+          <Text style={{ fontSize: 20 }}>✕</Text>
+        </Pressable>
+        <Pressable
           onPress={sendTyped}
           style={[styles.send, !draft.trim() && { opacity: 0.4 }]}
           accessibilityRole="button"
@@ -190,6 +221,7 @@ export default function TalkBar({ goal, voiceId, setVoiceId, onMood, onBubble, w
           onSubmitEditing={sendTyped}
           placeholder="מה רוצים להגיד לדמות?"
           returnKeyType="send"
+          submitBehavior="blurAndSubmit"
           autoFocus
           style={styles.typeInput}
           accessibilityLabel="כתיבה לדמות"
@@ -202,11 +234,13 @@ export default function TalkBar({ goal, voiceId, setVoiceId, onMood, onBubble, w
 
 const styles = StyleSheet.create({
   wrap: { position: 'absolute', right: 16, top: 16, alignItems: 'center', gap: 12 },
-  voices: { gap: 8 },
+  voiceWrap: { flexDirection: 'row', alignItems: 'center' },
+  voiceMenu: { position: 'absolute', right: 52, flexDirection: 'row', gap: 6, backgroundColor: '#FFFFFFDD', padding: 4, borderRadius: 26 },
+  closeType: { width: 44, alignItems: 'center', justifyContent: 'center', borderRadius: 12, backgroundColor: '#EAF2F8' },
   voice: {
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     backgroundColor: 'white',
     alignItems: 'center',
     justifyContent: 'center',
@@ -214,11 +248,11 @@ const styles = StyleSheet.create({
     borderColor: 'transparent',
   },
   voiceOn: { borderColor: theme.accent },
-  voiceEmoji: { fontSize: 24 },
+  voiceEmoji: { fontSize: 22 },
   mic: {
-    width: 84,
-    height: 84,
-    borderRadius: 42,
+    width: 72,
+    height: 72,
+    borderRadius: 36,
     backgroundColor: theme.accent,
     alignItems: 'center',
     justifyContent: 'center',
@@ -229,7 +263,7 @@ const styles = StyleSheet.create({
   },
   micListening: { backgroundColor: '#81C784' },
   micSpeaking: { backgroundColor: '#7FB3D5' },
-  micEmoji: { fontSize: 38 },
+  micEmoji: { fontSize: 32 },
   typeBar: {
     position: 'absolute',
     left: 12,

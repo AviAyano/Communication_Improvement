@@ -1,4 +1,5 @@
 import { ConversationGoal } from '../model/types';
+import { colorEcho } from './keywords';
 import { detectWorld, WorldId, worldById } from './worlds';
 
 // On-device conversation engine (v0.2).
@@ -94,7 +95,7 @@ export function nextLineFromText(
   state: ConversationState,
   raw: string,
   goal?: ConversationGoal,
-): { text: string; state: ConversationState } {
+): { text: string; state: ConversationState; show?: string } {
   const t = norm(raw);
   if (!t) return nextLine(state, { spoke: false, durationSec: 0 }, goal);
   const words = t.split(' ');
@@ -114,6 +115,10 @@ export function nextLineFromText(
   if (found && found.id !== state.world) {
     return done(`${pick(found.enter, turn)} ${pick(found.chat, turn)}`, { world: found.id });
   }
+
+  // 1c. a colour: repeat it and add a matching object/animal for this world
+  const col = colorEcho(words, state.world, turn);
+  if (col) return { text: col.text, state: base, show: col.show };
 
   // 2. child tells their name
   const nm = t.match(/(?:קוראים לי|השם שלי|שמי|אני)\s+([א-תa-zA-Z]{2,12})$/);

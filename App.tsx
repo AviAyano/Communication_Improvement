@@ -45,6 +45,13 @@ export default function App() {
   const [actions, setActions] = useState<Record<string, Action>>({});
   const [props, setProps] = useState<Prop[]>([]);
   const [storyId, setStoryId] = useState<string | null>(null);
+  const [spot, setSpot] = useState<string | null>(null);
+  const spotTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const showSpot = (emoji: string) => {
+    setSpot(emoji);
+    if (spotTimer.current) clearTimeout(spotTimer.current);
+    spotTimer.current = setTimeout(() => setSpot(null), 7000);
+  };
   const storyToken = useRef(0);
   const bestVoice = useBestVoice('he');
 
@@ -249,6 +256,7 @@ export default function App() {
                 bubble={bubble}
                 actions={actions}
                 props={props}
+                spot={spot}
               />
               <TalkBar
                 key={active?.id}
@@ -267,6 +275,7 @@ export default function App() {
                 }}
                 listener={listener}
                 turnRef={turnRef}
+                onShow={showSpot}
               />
             </>
           )}
