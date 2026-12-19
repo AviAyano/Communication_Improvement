@@ -8,7 +8,7 @@ import { speakLikeCartoon, useBestVoice } from '../voice/cartoonVoice';
 import { ConversationGoal } from '../model/types';
 import { voicePresets } from '../model/voices';
 import { theme } from '../theme/colors';
-import { Mood } from './AliveCharacter';
+import { Mood } from './CharacterSprite';
 
 type Props = {
   goal?: ConversationGoal;
@@ -18,17 +18,19 @@ type Props = {
   onBubble: (text: string | null) => void;
   world: WorldId;
   setWorld: (w: WorldId) => void;
+  characterName?: string;
+  onInteract?: () => void; // child takes a turn: stop any running story
 };
 
 // Conversation controls shown once the character is alive.
 // Flow: character greets -> mic pulses "your turn" -> child talks -> the turn ends
 // by itself after a pause (or by tapping again) -> character answers -> repeat.
-export default function TalkBar({ goal, voiceId, setVoiceId, onMood, onBubble, world, setWorld }: Props) {
+export default function TalkBar({ goal, voiceId, setVoiceId, onMood, onBubble, world, setWorld, characterName, onInteract }: Props) {
   const [speaking, setSpeaking] = useState(false);
   const [yourTurn, setYourTurn] = useState(false);
   const [typing, setTyping] = useState(false);
   const [draft, setDraft] = useState('');
-  const conv = useRef(initialState);
+  const conv = useRef({ ...initialState, world });
   const voice = voicePresets.find((v) => v.id === voiceId) ?? voicePresets[0];
   const voiceRef = useRef(voice);
   voiceRef.current = voice;
@@ -60,6 +62,7 @@ export default function TalkBar({ goal, voiceId, setVoiceId, onMood, onBubble, w
   const sendTyped = () => {
     const text = draft.trim();
     if (!text) return;
+    onInteract?.();
     setDraft('');
     const { text: reply, state } = nextLineFromText(conv.current, text, goal);
     conv.current = state;
@@ -79,7 +82,7 @@ export default function TalkBar({ goal, voiceId, setVoiceId, onMood, onBubble, w
 
   // greet as soon as the character comes alive
   useEffect(() => {
-    const id = setTimeout(() => say(greeting(goal)), 700);
+    const id = setTimeout(() => say(greeting(goal, characterName)), 700);
     return () => {
       clearTimeout(id);
       Speech.stop();
@@ -103,6 +106,7 @@ export default function TalkBar({ goal, voiceId, setVoiceId, onMood, onBubble, w
   }, [yourTurn, listening]);
 
   const onMic = async () => {
+    onInteract?.();
     if (listening) {
       stop();
       return;

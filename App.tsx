@@ -1,21 +1,27 @@
+import * as Speech from 'expo-speech';
 import { StatusBar } from 'expo-status-bar';
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
 import AdultArea from './src/components/AdultArea';
-import AliveCharacter, { Mood } from './src/components/AliveCharacter';
+import CaptureFlow from './src/components/CaptureFlow';
+import { Mood } from './src/components/CharacterSprite';
 import ConfirmDelete from './src/components/ConfirmDelete';
 import DrawingCanvas from './src/components/DrawingCanvas';
 import ParentGate from './src/components/ParentGate';
+import Stage from './src/components/Stage';
 import TalkBar from './src/components/TalkBar';
 import Toolbar from './src/components/Toolbar';
 import WorldBackground from './src/components/WorldBackground';
+import { Prop, stories, Story } from './src/engine/stories';
 import { WorldId, worlds } from './src/engine/worlds';
-import { ConversationGoal, Stroke } from './src/model/types';
+import { Action, Character, ConversationGoal, Stroke } from './src/model/types';
 import { voicePresets } from './src/model/voices';
 import { load, save } from './src/storage';
 import { brushSizes, crayons, theme } from './src/theme/colors';
+import { speakLikeCartoon, useBestVoice } from './src/voice/cartoonVoice';
 
 type Mode = 'draw' | 'alive';
+const MAX_CHARACTERS = 4;
 
 export default function App() {
   const [loaded, setLoaded] = useState(false);
@@ -26,51 +32,131 @@ export default function App() {
   const [erase, setErase] = useState(false);
   const [gateOpen, setGateOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [captureOpen, setCaptureOpen] = useState(false);
   const [adultMode, setAdultMode] = useState(false);
   const [goals, setGoals] = useState<ConversationGoal[]>([]);
-  const [voiceId, setVoiceId] = useState(voicePresets[0].id);
+  const [characters, setCharacters] = useState<Character[]>([]);
+  const [activeId, setActiveId] = useState<string | null>(null);
   const [mood, setMood] = useState<Mood>('idle');
   const [bubble, setBubble] = useState<string | null>(null);
-  const [saved, setSaved] = useState<Stroke[] | null>(null);
   const [world, setWorld] = useState<WorldId>('plain');
+  const [actions, setActions] = useState<Record<string, Action>>({});
+  const [props, setProps] = useState<Prop[]>([]);
+  const [storyId, setStoryId] = useState<string | null>(null);
+  const storyToken = useRef(0);
+  const bestVoice = useBestVoice('he');
 
-  // restore the saved character, voice and goals from the device
+  // restore characters and goals from the device
   useEffect(() => {
     load().then((d) => {
       if (d) {
         setGoals(d.goals ?? []);
-        setVoiceId(d.voiceId ?? voicePresets[0].id);
-        if (d.character?.length) {
-          setStrokes(d.character);
-          setSaved(d.character);
-          setMode('alive');
-        }
+        setCharacters(d.characters);
+        setActiveId(d.activeId ?? d.characters[0]?.id ?? null);
+        if (d.characters.length) setMode('alive');
       }
       setLoaded(true);
     });
   }, []);
 
   useEffect(() => {
-    if (loaded) save({ character: saved, voiceId, goals });
-  }, [saved, voiceId, goals, loaded]);
+    if (loaded) save({ characters, activeId, goals });
+  }, [characters, activeId, goals, loaded]);
 
   const activeGoal = goals.find((g) => g.active);
+  const active = characters.find((c) => c.id === activeId) ?? characters[0];
+  const full = characters.length >= MAX_CHARACTERS;
+
+  const addCharacters = (made: Character[]) => {
+    if (!made.length) return;
+    const next = [...characters, ...made].slice(-MAX_CHARACTERS);
+    setCharacters(next);
+    setActiveId(made[made.length - 1].id);
+    setMode('alive');
+  };
 
   const bringToLife = () => {
     if (strokes.length === 0) return;
     setErase(false);
-    setSaved(strokes);
-    setMode('alive');
+    const n = characters.length;
+    addCharacters([
+      {
+        id: `${Date.now()}${Math.random().toString(36).slice(2, 6)}`,
+        name: `ציור ${n + 1}`,
+        kind: 'drawing',
+        strokes,
+        voiceId: voicePresets[n % voicePresets.length].id,
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+    setStrokes([]);
+  };
+
+  const stopStory = () => {
+    storyToken.current++;
+    setStoryId(null);
+    setActions({});
+    setProps([]);
   };
 
   const deleteCharacter = () => {
     setConfirmOpen(false);
-    setStrokes([]);
-    setSaved(null);
+    stopStory();
+    if (mode === 'draw') {
+      setStrokes([]);
+      return;
+    }
+    const rest = characters.filter((c) => c.id !== active?.id);
+    setCharacters(rest);
+    setActiveId(rest[0]?.id ?? null);
     setBubble(null);
     setMood('idle');
-    setWorld('plain');
-    setMode('draw');
+    if (!rest.length) {
+      setWorld('plain');
+      setMode('draw');
+    }
+  };
+
+  const narrate = (text: string, token: number) =>
+    new Promise<void>((resolve) => {
+      if (token !== storyToken.current) return resolve();
+      setBubble(text);
+      setMood('talking');
+      const preset = voicePresets.find((v) => v.id === active?.voiceId) ?? voicePresets[0];
+      let done = false;
+      const started = Date.now();
+      const end = () => {
+        if (done) return;
+        done = true;
+        setMood('idle');
+        // give every step at least ~2.5 s so the action can be seen
+        setTimeout(resolve, Math.max(500, 2500 - (Date.now() - started)));
+      };
+      // fallback in case the speech engine never reports the end
+      setTimeout(end, 1500 + text.length * 110);
+      speakLikeCartoon(text, { preset, voice: bestVoice, onDone: end });
+    });
+
+  const playStory = async (story: Story) => {
+    Speech.stop();
+    const token = ++storyToken.current;
+    setStoryId(story.id);
+    const order = active ? [active, ...characters.filter((c) => c.id !== active.id)] : characters;
+    const [a, b] = order;
+    for (const step of story.steps) {
+      if (token !== storyToken.current) return;
+      const who = step.who === 'first' ? [a] : step.who === 'second' ? (b ? [b] : [a]) : order;
+      const acts: Record<string, Action> = {};
+      who.forEach((c) => c && (acts[c.id] = step.action));
+      setActions(acts);
+      setProps(step.props);
+      await narrate(step.line(a?.name ?? '', b?.name ?? ''), token);
+    }
+    if (token === storyToken.current) {
+      setActions({});
+      setProps([]);
+      setStoryId(null);
+    }
   };
 
   if (!loaded) return <View style={styles.root} />;
@@ -82,99 +168,169 @@ export default function App() {
   return (
     <SafeAreaView style={styles.root}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-      <StatusBar style="dark" />
-      <View style={{ flex: 1 }}>
+        <StatusBar style="dark" />
+        <View style={{ flex: 1 }}>
+          {mode === 'draw' ? (
+            <>
+              <DrawingCanvas
+                strokes={strokes}
+                onStrokeEnd={(s) => setStrokes((prev) => [...prev, s])}
+                color={color}
+                width={width}
+                erase={erase}
+              />
+              {characters.length ? (
+                <Pressable
+                  style={styles.backBtn}
+                  onPress={() => {
+                    setStrokes([]);
+                    setMode('alive');
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel="חזרה לדמויות"
+                >
+                  <Text style={{ fontSize: 26 }}>🏠</Text>
+                </Pressable>
+              ) : null}
+            </>
+          ) : (
+            <>
+              <WorldBackground world={world} />
+              <Stage
+                characters={characters}
+                activeId={active?.id ?? null}
+                setActiveId={(id) => {
+                  setActiveId(id);
+                  setBubble(null);
+                }}
+                mood={mood}
+                world={world}
+                bubble={bubble}
+                actions={actions}
+                props={props}
+              />
+              <TalkBar
+                key={active?.id}
+                goal={activeGoal}
+                voiceId={active?.voiceId ?? voicePresets[0].id}
+                setVoiceId={(v) => setCharacters((cs) => cs.map((c) => (c.id === active?.id ? { ...c, voiceId: v } : c)))}
+                onMood={setMood}
+                onBubble={setBubble}
+                world={world}
+                setWorld={setWorld}
+                characterName={active?.name}
+                onInteract={stopStory}
+              />
+            </>
+          )}
+          {/* Small, low-contrast gear; needs a 3 second press, then the gate question. */}
+          <Pressable
+            onLongPress={() => setGateOpen(true)}
+            delayLongPress={3000}
+            style={styles.gear}
+            accessibilityLabel="אזור מבוגרים, לחיצה ארוכה"
+          >
+            <Text style={{ fontSize: 18, opacity: 0.4 }}>⚙️</Text>
+          </Pressable>
+        </View>
+
         {mode === 'draw' ? (
-          <DrawingCanvas
-            strokes={strokes}
-            onStrokeEnd={(s) => setStrokes((prev) => [...prev, s])}
+          <Toolbar
             color={color}
+            setColor={setColor}
             width={width}
+            setWidth={setWidth}
             erase={erase}
+            setErase={setErase}
+            canUndo={strokes.length > 0}
+            onUndo={() => setStrokes((prev) => prev.slice(0, -1))}
+            onClear={() => setConfirmOpen(true)}
+            onSave={bringToLife}
           />
         ) : (
-          <>
-            <WorldBackground world={world} />
-            <AliveCharacter strokes={strokes} mood={mood} bubble={bubble} world={world} />
-            <TalkBar
-              goal={activeGoal}
-              voiceId={voiceId}
-              setVoiceId={setVoiceId}
-              onMood={setMood}
-              onBubble={setBubble}
-              world={world}
-              setWorld={setWorld}
-            />
-          </>
+          <View style={styles.aliveWrap}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pickRow}>
+              <Text style={styles.rowLabel}>סיפור:</Text>
+              {stories.map((s) => (
+                <Pressable
+                  key={s.id}
+                  onPress={() => (storyId === s.id ? stopStory() : playStory(s))}
+                  style={[styles.pickBtn, storyId === s.id && styles.pickOn]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`סיפור: ${s.labelHe}`}
+                >
+                  <Text style={{ fontSize: 24 }}>{s.emoji}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pickRow}>
+              <Text style={styles.rowLabel}>עולם:</Text>
+              {[{ id: 'plain' as WorldId, emoji: '🎨', labelHe: 'דף הציור' }, ...worlds].map((w) => (
+                <Pressable
+                  key={w.id}
+                  onPress={() => setWorld(w.id)}
+                  style={[styles.pickBtn, world === w.id && styles.pickOn]}
+                  accessibilityRole="button"
+                  accessibilityLabel={`לעבור לעולם: ${w.labelHe}`}
+                >
+                  <Text style={{ fontSize: 24 }}>{w.emoji}</Text>
+                </Pressable>
+              ))}
+            </ScrollView>
+            <View style={styles.aliveBar}>
+              <Pressable
+                style={[styles.aliveBtn, full && { opacity: 0.4 }]}
+                disabled={full}
+                onPress={() => {
+                  stopStory();
+                  setBubble(null);
+                  setMood('idle');
+                  setStrokes([]);
+                  setMode('draw');
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="לצייר דמות חדשה"
+              >
+                <Text style={styles.aliveEmoji}>✏️</Text>
+                <Text style={styles.aliveText}>ציור</Text>
+              </Pressable>
+              <Pressable
+                style={[styles.aliveBtn, full && { opacity: 0.4 }]}
+                disabled={full}
+                onPress={() => {
+                  stopStory();
+                  Speech.stop();
+                  setCaptureOpen(true);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel="דמות מסרטון או מתמונה"
+              >
+                <Text style={styles.aliveEmoji}>🎥</Text>
+                <Text style={styles.aliveText}>מצילום</Text>
+              </Pressable>
+              <Pressable
+                style={styles.aliveBtn}
+                onPress={() => setConfirmOpen(true)}
+                accessibilityRole="button"
+                accessibilityLabel="מחיקת הדמות"
+              >
+                <Text style={styles.aliveEmoji}>🗑️</Text>
+              </Pressable>
+            </View>
+          </View>
         )}
-        {/* Small, low-contrast gear; needs a 3 second press, then the gate question. */}
-        <Pressable
-          onLongPress={() => setGateOpen(true)}
-          delayLongPress={3000}
-          style={styles.gear}
-          accessibilityLabel="אזור מבוגרים, לחיצה ארוכה"
-        >
-          <Text style={{ fontSize: 18, opacity: 0.4 }}>⚙️</Text>
-        </Pressable>
-      </View>
-
-      {mode === 'draw' ? (
-        <Toolbar
-          color={color}
-          setColor={setColor}
-          width={width}
-          setWidth={setWidth}
-          erase={erase}
-          setErase={setErase}
-          canUndo={strokes.length > 0}
-          onUndo={() => setStrokes((prev) => prev.slice(0, -1))}
-          onClear={() => setConfirmOpen(true)}
-          onSave={bringToLife}
-        />
-      ) : (
-        <View style={styles.aliveWrap}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.worldRow}>
-          {[{ id: 'plain' as WorldId, emoji: '🎨', labelHe: 'דף הציור' }, ...worlds].map((w) => (
-            <Pressable
-              key={w.id}
-              onPress={() => setWorld(w.id)}
-              style={[styles.worldBtn, world === w.id && styles.worldOn]}
-              accessibilityRole="button"
-              accessibilityLabel={`לעבור לעולם: ${w.labelHe}`}
-            >
-              <Text style={{ fontSize: 24 }}>{w.emoji}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-        <View style={styles.aliveBar}>
-          <Pressable
-            style={styles.aliveBtn}
-            onPress={() => {
-              setBubble(null);
-              setMood('idle');
-              setWorld('plain');
-              setMode('draw');
-            }}
-            accessibilityRole="button"
-            accessibilityLabel="לחזור לצייר"
-          >
-            <Text style={styles.aliveEmoji}>✏️</Text>
-            <Text style={styles.aliveText}>לצייר עוד</Text>
-          </Pressable>
-          <Pressable
-            style={styles.aliveBtn}
-            onPress={() => setConfirmOpen(true)}
-            accessibilityRole="button"
-            accessibilityLabel="מחיקת הדמות"
-          >
-            <Text style={styles.aliveEmoji}>🗑️</Text>
-          </Pressable>
-        </View>
-        </View>
-      )}
-
       </KeyboardAvoidingView>
+
       <ConfirmDelete visible={confirmOpen} onYes={deleteCharacter} onNo={() => setConfirmOpen(false)} />
+      <CaptureFlow
+        visible={captureOpen}
+        existingCount={characters.length}
+        onCancel={() => setCaptureOpen(false)}
+        onDone={(made) => {
+          setCaptureOpen(false);
+          addCharacters(made);
+        }}
+      />
       <ParentGate
         visible={gateOpen}
         onCancel={() => setGateOpen(false)}
@@ -190,29 +346,36 @@ export default function App() {
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.canvas },
   gear: { position: 'absolute', left: 12, top: 12, padding: 8 },
-  aliveWrap: { backgroundColor: theme.toolbar, borderTopWidth: 2, borderColor: theme.toolbarBorder },
-  worldRow: { gap: 8, paddingHorizontal: 12, paddingTop: 10 },
-  worldBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
+  backBtn: {
+    position: 'absolute',
+    right: 16,
+    top: 16,
+    width: 56,
+    height: 56,
+    borderRadius: 28,
+    backgroundColor: 'white',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  aliveWrap: { backgroundColor: theme.toolbar, borderTopWidth: 2, borderColor: theme.toolbarBorder, paddingTop: 6 },
+  pickRow: { gap: 8, paddingHorizontal: 12, paddingTop: 6, alignItems: 'center' },
+  rowLabel: { fontSize: 14, color: theme.text, fontWeight: '600', width: 44 },
+  pickBtn: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
     backgroundColor: 'white',
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 3,
     borderColor: 'transparent',
   },
-  worldOn: { borderColor: theme.accent },
-  aliveBar: {
-    flexDirection: 'row',
-    gap: 12,
-    padding: 12,
-    justifyContent: 'center',
-  },
+  pickOn: { borderColor: theme.accent },
+  aliveBar: { flexDirection: 'row', gap: 10, padding: 10, justifyContent: 'center' },
   aliveBtn: {
-    height: 56,
-    minWidth: 56,
-    paddingHorizontal: 14,
+    height: 52,
+    minWidth: 52,
+    paddingHorizontal: 12,
     borderRadius: 16,
     backgroundColor: 'white',
     flexDirection: 'row',
@@ -220,6 +383,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: 6,
   },
-  aliveEmoji: { fontSize: 26 },
-  aliveText: { fontSize: 18, color: theme.text, fontWeight: '600' },
+  aliveEmoji: { fontSize: 24 },
+  aliveText: { fontSize: 16, color: theme.text, fontWeight: '600' },
 });

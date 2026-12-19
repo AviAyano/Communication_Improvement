@@ -60,3 +60,21 @@ export type SessionSummary = {
   childTurns: number;
   notes?: string;
 };
+
+/**
+ * A character on the stage. Either drawn in the app, or cut out of a photo or a
+ * video frame the child took (for example their own paper cut-outs).
+ * Only the small cut-out image is kept (as a data URI); the video and full frames are deleted.
+ */
+export type Character = {
+  id: string;
+  name: string;
+  kind: 'drawing' | 'photo';
+  strokes?: Stroke[];
+  image?: { uri: string; w: number; h: number };
+  voiceId: string;
+  createdAt: string;
+};
+
+/** Story / play actions a character can perform. */
+export type Action = 'none' | 'jump' | 'dance' | 'run' | 'sleep' | 'dribble' | 'cheer';
