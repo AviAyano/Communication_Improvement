@@ -36,8 +36,8 @@ const pick = <T,>(arr: T[], i: number) => arr[i % arr.length];
 
 export function greeting(goal?: ConversationGoal, name?: string): string {
   const me = name ? `שלום! אני ${name}.` : 'שלום!';
-  if (goal?.topic) return `${me} איזה כיף שיצרת אותי. היום נדבר על ${goal.topic}. מה שלומך?`;
-  return `${me} איזה כיף שיצרת אותי. מה שלומך היום?`;
+  if (goal?.topic) return `${me} איזה כיף לפגוש אותך. היום נדבר על ${goal.topic}. מה שלומך?`;
+  return `${me} איזה כיף לפגוש אותך. מה שלומך היום?`;
 }
 
 export function nextLine(

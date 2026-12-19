@@ -27,6 +27,30 @@ export function useBestVoice(lang: string): string | undefined {
   return id;
 }
 
+// Hebrew without vowels is ambiguous for speech engines. For words the device voice
+// tends to misread we give it a vowelled (nikud) spelling. Speech only: the bubble
+// text the child reads stays as written. Add words here when a misreading is reported.
+const PRONOUNCE: Record<string, string> = {
+  'שיצרת': 'שֶׁיָּצַרְתָּ',
+  'ציירת': 'צִיַּרְתָּ',
+  'שציירת': 'שֶׁצִּיַּרְתָּ',
+  'בבקשה': 'בְּבַקָּשָׁה',
+  'מפתיע': 'מַפְתִּיעַ',
+  'הרגיש': 'הִרְגִּישׁ',
+  'עליך': 'עָלֶיךָ',
+  'אליך': 'אֵלֶיךָ',
+  'לספר': 'לְסַפֵּר',
+  'ספר': 'סַפֵּר',
+  'תורך': 'תּוֹרְךָ',
+  'מכוון': 'מְכַוֵּן',
+  'מקפיץ': 'מַקְפִּיץ',
+  'גבוה': 'גָּבוֹהַּ',
+};
+
+export function forSpeech(text: string): string {
+  return text.replace(/[א-ת]+/g, (w) => PRONOUNCE[w] ?? w);
+}
+
 /** Splits text into short spoken chunks (sentences and comma phrases). */
 export function chunk(text: string): string[] {
   return (text.match(/[^.!?,]+[.!?,]*/g) ?? [])
@@ -50,8 +74,8 @@ export function speakLikeCartoon(
   parts.forEach((part, i) => {
     const last = i === parts.length - 1;
     // lively intonation, except for the robot voice which stays flat on purpose
-    const lift = robot ? 0 : part.endsWith('?') ? 0.12 : part.endsWith('!') ? 0.08 : (i % 2) * 0.04;
-    Speech.speak(part, {
+    const lift = robot ? 0 : part.endsWith('?') ? 0.06 : part.endsWith('!') ? 0.04 : 0;
+    Speech.speak(forSpeech(part), {
       language: opts.lang ?? 'he-IL',
       voice: opts.voice,
       pitch: Math.min(2, opts.preset.pitch + lift),
