@@ -12,7 +12,9 @@ import Stage from './src/components/Stage';
 import TalkBar from './src/components/TalkBar';
 import Toolbar from './src/components/Toolbar';
 import WorldBackground from './src/components/WorldBackground';
-import { Prop, stories, Story } from './src/engine/stories';
+import { goOnTogether, heardYou, Prop, stories, Story, waitingForYou } from './src/engine/stories';
+import { ChildTurn } from './src/engine/conversation';
+import { useListenTurn } from './src/hooks/useListenTurn';
 import { WorldId, worlds } from './src/engine/worlds';
 import { Action, Character, ConversationGoal, Stroke } from './src/model/types';
 import { voicePresets } from './src/model/voices';
@@ -45,6 +47,12 @@ export default function App() {
   const [storyId, setStoryId] = useState<string | null>(null);
   const storyToken = useRef(0);
   const bestVoice = useBestVoice('he');
+
+  // one shared microphone: normal conversation turns go to the TalkBar,
+  // story turns go to the waiting story step
+  const turnRef = useRef<((t: ChildTurn) => void) | null>(null);
+  const storyWaiter = useRef<((t: ChildTurn) => void) | null>(null);
+  const listener = useListenTurn((t) => (storyWaiter.current ? storyWaiter.current(t) : turnRef.current?.(t)));
 
   // restore characters and goals from the device
   useEffect(() => {
@@ -94,6 +102,10 @@ export default function App() {
 
   const stopStory = () => {
     storyToken.current++;
+    if (storyWaiter.current) {
+      storyWaiter.current = null;
+      if (listener.listening) listener.stop();
+    }
     setStoryId(null);
     setActions({});
     setProps([]);
@@ -137,6 +149,24 @@ export default function App() {
       speakLikeCartoon(text, { preset, voice: bestVoice, onDone: end });
     });
 
+  // the child's part in a story: open the mic and wait for one spoken turn
+  const listenInStory = (token: number) =>
+    new Promise<ChildTurn | null>(async (resolve) => {
+      if (token !== storyToken.current) return resolve(null);
+      setMood('listening');
+      storyWaiter.current = (t) => {
+        storyWaiter.current = null;
+        setMood('idle');
+        resolve(t);
+      };
+      const ok = await listener.start();
+      if (!ok) {
+        storyWaiter.current = null;
+        setMood('idle');
+        resolve(null);
+      }
+    });
+
   const playStory = async (story: Story) => {
     Speech.stop();
     const token = ++storyToken.current;
@@ -151,6 +181,17 @@ export default function App() {
       setActions(acts);
       setProps(step.props);
       await narrate(step.line(a?.name ?? '', b?.name ?? ''), token);
+      if (step.listen && token === storyToken.current) {
+        let t = await listenInStory(token);
+        if (t && !t.spoke && token === storyToken.current) {
+          await narrate(waitingForYou, token);
+          t = await listenInStory(token);
+        }
+        if (token !== storyToken.current) return;
+        const last = step === story.steps[story.steps.length - 1];
+        if (t?.spoke) await narrate(heardYou[Math.floor(Math.random() * heardYou.length)], token);
+        else if (!last) await narrate(goOnTogether, token);
+      }
     }
     if (token === storyToken.current) {
       setActions({});
@@ -219,7 +260,13 @@ export default function App() {
                 world={world}
                 setWorld={setWorld}
                 characterName={active?.name}
-                onInteract={stopStory}
+                onInteract={(source) => {
+                  // during a story's "your turn", the mic button just ends the child's turn
+                  if (source === 'mic' && storyWaiter.current) return;
+                  stopStory();
+                }}
+                listener={listener}
+                turnRef={turnRef}
               />
             </>
           )}

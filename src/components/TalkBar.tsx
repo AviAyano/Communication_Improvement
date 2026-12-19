@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { ChildTurn, greeting, initialState, nextLine, nextLineFromText } from '../engine/conversation';
 import { worldById, WorldId } from '../engine/worlds';
-import { useListenTurn } from '../hooks/useListenTurn';
+import { Listener } from '../hooks/useListenTurn';
 import { speakLikeCartoon, useBestVoice } from '../voice/cartoonVoice';
 import { ConversationGoal } from '../model/types';
 import { voicePresets } from '../model/voices';
@@ -19,13 +19,15 @@ type Props = {
   world: WorldId;
   setWorld: (w: WorldId) => void;
   characterName?: string;
-  onInteract?: () => void; // child takes a turn: stop any running story
+  onInteract?: (source: 'mic' | 'type') => void; // child takes a turn
+  listener: Listener; // shared microphone (also used by stories)
+  turnRef: React.MutableRefObject<((t: ChildTurn) => void) | null>;
 };
 
 // Conversation controls shown once the character is alive.
 // Flow: character greets -> mic pulses "your turn" -> child talks -> the turn ends
 // by itself after a pause (or by tapping again) -> character answers -> repeat.
-export default function TalkBar({ goal, voiceId, setVoiceId, onMood, onBubble, world, setWorld, characterName, onInteract }: Props) {
+export default function TalkBar({ goal, voiceId, setVoiceId, onMood, onBubble, world, setWorld, characterName, onInteract, listener, turnRef }: Props) {
   const [speaking, setSpeaking] = useState(false);
   const [yourTurn, setYourTurn] = useState(false);
   const [typing, setTyping] = useState(false);
@@ -62,7 +64,7 @@ export default function TalkBar({ goal, voiceId, setVoiceId, onMood, onBubble, w
   const sendTyped = () => {
     const text = draft.trim();
     if (!text) return;
-    onInteract?.();
+    onInteract?.('type');
     setDraft('');
     const { text: reply, state } = nextLineFromText(conv.current, text, goal);
     conv.current = state;
@@ -78,7 +80,8 @@ export default function TalkBar({ goal, voiceId, setVoiceId, onMood, onBubble, w
     say(w.chat.length ? `${w.enter[0]} ${w.chat[0]}` : w.enter[0]);
   }, [world]);
 
-  const { listening, denied, start, stop } = useListenTurn(onTurn);
+  turnRef.current = onTurn;
+  const { listening, denied, failed, start, stop } = listener;
 
   // greet as soon as the character comes alive
   useEffect(() => {
@@ -106,7 +109,7 @@ export default function TalkBar({ goal, voiceId, setVoiceId, onMood, onBubble, w
   }, [yourTurn, listening]);
 
   const onMic = async () => {
-    onInteract?.();
+    onInteract?.('mic');
     if (listening) {
       stop();
       return;
@@ -115,8 +118,13 @@ export default function TalkBar({ goal, voiceId, setVoiceId, onMood, onBubble, w
     setYourTurn(false);
     onMood('listening');
     onBubble(null);
-    await start();
+    const ok = await start();
+    if (!ok) onMood('idle');
   };
+
+  useEffect(() => {
+    if (failed) onBubble('המיקרופון לא נפתח. אפשר לסגור את האפליקציה ולפתוח שוב, או לכתוב לי עם המקלדת ⌨️.');
+  }, [failed]);
 
   useEffect(() => {
     if (denied) {
@@ -134,7 +142,13 @@ export default function TalkBar({ goal, voiceId, setVoiceId, onMood, onBubble, w
             key={v.id}
             accessibilityRole="button"
             accessibilityLabel={`קול ${v.labelHe}`}
-            onPress={() => setVoiceId(v.id)}
+            onPress={() => {
+              onInteract?.('type'); // stops a running story
+              if (listening) stop();
+              setVoiceId(v.id);
+              voiceRef.current = v;
+              say('זה הקול החדש שלי! מה דעתך?');
+            }}
             style={[styles.voice, v.id === voiceId && styles.voiceOn]}
           >
             <Text style={styles.voiceEmoji}>{v.emoji}</Text>
