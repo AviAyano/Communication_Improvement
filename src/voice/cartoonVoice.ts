@@ -30,18 +30,12 @@ export function useBestVoice(lang: string): string | undefined {
 // Hebrew without vowels is ambiguous for speech engines. For words the device voice
 // tends to misread we give it a vowelled (nikud) spelling. Speech only: the bubble
 // text the child reads stays as written. Add words here when a misreading is reported.
+// Only gender-neutral words, so a girl is not addressed in the masculine by the vowels.
 const PRONOUNCE: Record<string, string> = {
-  'שיצרת': 'שֶׁיָּצַרְתָּ',
-  'ציירת': 'צִיַּרְתָּ',
-  'שציירת': 'שֶׁצִּיַּרְתָּ',
   'בבקשה': 'בְּבַקָּשָׁה',
   'מפתיע': 'מַפְתִּיעַ',
   'הרגיש': 'הִרְגִּישׁ',
-  'עליך': 'עָלֶיךָ',
-  'אליך': 'אֵלֶיךָ',
   'לספר': 'לְסַפֵּר',
-  'ספר': 'סַפֵּר',
-  'תורך': 'תּוֹרְךָ',
   'מכוון': 'מְכַוֵּן',
   'מקפיץ': 'מַקְפִּיץ',
   'גבוה': 'גָּבוֹהַּ',
