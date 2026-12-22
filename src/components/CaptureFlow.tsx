@@ -142,7 +142,7 @@ export default function CaptureFlow({
       };
       const r = how === 'library' ? await ImagePicker.launchImageLibraryAsync(opts) : await ImagePicker.launchCameraAsync(opts);
       if (!r.canceled && r.assets?.[0]) await handleAsset(r.assets[0]);
-    } catch (e) {
+    } catch {
       setError('משהו השתבש. אפשר לנסות שוב.');
     } finally {
       setBusy(false);
@@ -243,6 +243,7 @@ export default function CaptureFlow({
               style={styles.input}
               accessibilityLabel="שם הדמות"
               maxLength={16}
+              autoComplete="off"
             />
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <Pressable onPress={() => setStep('crop')} style={[styles.btn, { backgroundColor: theme.toolbar }]}>

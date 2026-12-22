@@ -6,6 +6,7 @@ import { worldById, WorldId } from '../engine/worlds';
 import { Listener } from '../hooks/useListenTurn';
 import { speakLikeCartoon, useBestVoice } from '../voice/cartoonVoice';
 import { ConversationGoal } from '../model/types';
+import { LIMITS } from '../security/sanitize';
 import { voicePresets } from '../model/voices';
 import { theme } from '../theme/colors';
 import { Mood } from './CharacterSprite';
@@ -85,7 +86,7 @@ export default function TalkBar({ goal, voiceId, setVoiceId, onMood, onBubble, w
   }, [world]);
 
   turnRef.current = onTurn;
-  const { listening, denied, failed, start, stop } = listener;
+  const { listening, denied, failed, allowed, start, stop } = listener;
 
   // greet as soon as the character comes alive
   useEffect(() => {
@@ -116,6 +117,10 @@ export default function TalkBar({ goal, voiceId, setVoiceId, onMood, onBubble, w
     onInteract?.('mic');
     if (listening) {
       stop();
+      return;
+    }
+    if (!allowed) {
+      onBubble('כדי לדבר בקול, צריך שמבוגר ידליק את המיקרופון באזור המבוגרים ⚙️. אפשר גם לכתוב לי ⌨️.');
       return;
     }
     if (speaking) Speech.stop();
@@ -223,6 +228,8 @@ export default function TalkBar({ goal, voiceId, setVoiceId, onMood, onBubble, w
           returnKeyType="send"
           submitBehavior="blurAndSubmit"
           autoFocus
+          maxLength={LIMITS.text}
+          autoComplete="off"
           style={styles.typeInput}
           accessibilityLabel="כתיבה לדמות"
         />

@@ -23,4 +23,8 @@ npx expo start
 ## בדיקות
 ```bash
 npx tsc --noEmit
+npm test
 ```
+
+## פרסום
+ראו [docs/store/RELEASE.md](docs/store/RELEASE.md).

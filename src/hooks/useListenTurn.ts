@@ -20,7 +20,7 @@ const MAX_MS = 15000;
 
 export type Listener = ReturnType<typeof useListenTurn>;
 
-export function useListenTurn(onTurn: (t: ChildTurn) => void) {
+export function useListenTurn(onTurn: (t: ChildTurn) => void, allowed: boolean) {
   const recorder = useAudioRecorder({ ...RecordingPresets.HIGH_QUALITY, isMeteringEnabled: true });
   const state = useAudioRecorderState(recorder, 120);
   const [listening, setListening] = useState(false);
@@ -29,9 +29,13 @@ export function useListenTurn(onTurn: (t: ChildTurn) => void) {
   const t = useRef({ start: 0, firstLoud: 0, lastLoud: 0, stopping: false, readings: 0, floor: 0 });
   const onTurnRef = useRef(onTurn);
   onTurnRef.current = onTurn;
+  // goes up when listening is cancelled, so a start that is still waiting for the permission dialog gives up
+  const generation = useRef(0);
 
   const start = async (): Promise<boolean> => {
+    if (!allowed) return false; // the parent has not turned the microphone on
     if (listening) return true;
+    const mine = generation.current;
     setFailed(false);
     try {
       const perm = await requestRecordingPermissionsAsync();
@@ -44,13 +48,15 @@ export function useListenTurn(onTurn: (t: ChildTurn) => void) {
       await Speech.stop();
       await new Promise((r) => setTimeout(r, 200));
       await setAudioModeAsync({ allowsRecording: true, playsInSilentMode: true });
+      if (mine !== generation.current) return false;
       await recorder.prepareToRecordAsync();
+      if (mine !== generation.current) return false;
       recorder.record();
       t.current = { start: Date.now(), firstLoud: 0, lastLoud: 0, stopping: false, readings: 0, floor: 0 };
       setListening(true);
       return true;
     } catch (e) {
-      console.warn('mic start failed', e);
+      if (__DEV__) console.warn('mic start failed', e);
       setFailed(true);
       try {
         await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
@@ -59,10 +65,9 @@ export function useListenTurn(onTurn: (t: ChildTurn) => void) {
     }
   };
 
-  const stop = async () => {
-    if (t.current.stopping) return;
+  // stop the microphone and delete the temporary audio file
+  const release = async () => {
     t.current.stopping = true;
-    const { firstLoud, lastLoud, start: s } = t.current;
     try {
       await recorder.stop();
     } catch {}
@@ -72,7 +77,21 @@ export function useListenTurn(onTurn: (t: ChildTurn) => void) {
       if (recorder.uri && Platform.OS !== 'web') new File(recorder.uri).delete();
     } catch {}
     // switch audio back to loudspeaker so the character's voice is clear (iOS)
-    await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+    try {
+      await setAudioModeAsync({ allowsRecording: false, playsInSilentMode: true });
+    } catch {}
+  };
+
+  /** Stop listening without a turn, for example when the app goes to the background. */
+  const cancel = async () => {
+    generation.current++;
+    if (listening && !t.current.stopping) await release();
+  };
+
+  const stop = async () => {
+    if (t.current.stopping) return;
+    const { firstLoud, lastLoud, start: s } = t.current;
+    await release();
     // if no volume readings arrived at all (some devices / web), fall back to "held the turn long enough"
     const meteringWorks = t.current.readings > 2;
     const spoke = meteringWorks ? firstLoud > 0 : Date.now() - s > 1200;
@@ -115,5 +134,5 @@ export function useListenTurn(onTurn: (t: ChildTurn) => void) {
     return () => clearInterval(id);
   }, [listening]);
 
-  return { listening, denied, failed, start, stop, level: state.metering };
+  return { listening, denied, failed, allowed, start, stop, cancel, level: state.metering };
 }

@@ -1,12 +1,13 @@
 import * as Speech from 'expo-speech';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
 import AdultArea from './src/components/AdultArea';
 import CaptureFlow from './src/components/CaptureFlow';
 import { Mood } from './src/components/CharacterSprite';
 import ConfirmDelete from './src/components/ConfirmDelete';
 import DrawingCanvas from './src/components/DrawingCanvas';
+import ParentConsent from './src/components/ParentConsent';
 import ParentGate from './src/components/ParentGate';
 import Stage from './src/components/Stage';
 import TalkBar from './src/components/TalkBar';
@@ -18,7 +19,8 @@ import { useListenTurn } from './src/hooks/useListenTurn';
 import { WorldId, worlds } from './src/engine/worlds';
 import { Action, Character, ConversationGoal, Stroke } from './src/model/types';
 import { voicePresets } from './src/model/voices';
-import { load, save } from './src/storage';
+import { sweepTempFiles } from './src/security/tempFiles';
+import { Consent, load, save, wipe } from './src/storage';
 import { brushSizes, crayons, theme } from './src/theme/colors';
 import { speakLikeCartoon, useBestVoice } from './src/voice/cartoonVoice';
 
@@ -36,6 +38,7 @@ export default function App() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [captureOpen, setCaptureOpen] = useState(false);
   const [adultMode, setAdultMode] = useState(false);
+  const [consent, setConsent] = useState<Consent | null>(null);
   const [goals, setGoals] = useState<ConversationGoal[]>([]);
   const [characters, setCharacters] = useState<Character[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -59,15 +62,20 @@ export default function App() {
   // story turns go to the waiting story step
   const turnRef = useRef<((t: ChildTurn) => void) | null>(null);
   const storyWaiter = useRef<((t: ChildTurn) => void) | null>(null);
-  const listener = useListenTurn((t) => (storyWaiter.current ? storyWaiter.current(t) : turnRef.current?.(t)));
+  const listener = useListenTurn(
+    (t) => (storyWaiter.current ? storyWaiter.current(t) : turnRef.current?.(t)),
+    consent?.mic === true,
+  );
 
   // restore characters and goals from the device
   useEffect(() => {
+    sweepTempFiles();
     load().then((d) => {
       if (d) {
-        setGoals(d.goals ?? []);
+        setConsent(d.consent);
+        setGoals(d.goals);
         setCharacters(d.characters);
-        setActiveId(d.activeId ?? d.characters[0]?.id ?? null);
+        setActiveId(d.activeId);
         if (d.characters.length) setMode('alive');
       }
       setLoaded(true);
@@ -75,8 +83,22 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (loaded) save({ characters, activeId, goals });
-  }, [characters, activeId, goals, loaded]);
+    if (loaded) save({ characters, activeId, goals, consent });
+  }, [characters, activeId, goals, consent, loaded]);
+
+  // leaving the app turns the microphone off and closes the adult area
+  const leaveRef = useRef(() => {});
+  leaveRef.current = () => {
+    setAdultMode(false);
+    setGateOpen(false);
+    if (listener.listening) quiet();
+  };
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'background') leaveRef.current();
+    });
+    return () => sub.remove();
+  }, []);
 
   const activeGoal = goals.find((g) => g.active);
   const active = characters.find((c) => c.id === activeId) ?? characters[0];
@@ -116,6 +138,27 @@ export default function App() {
     setStoryId(null);
     setActions({});
     setProps([]);
+  };
+
+  /** End any story and turn the microphone off, without the character answering. */
+  const quiet = () => {
+    listener.cancel();
+    stopStory();
+    setMood('idle');
+  };
+
+  const eraseEverything = async () => {
+    await wipe();
+    sweepTempFiles();
+    setCharacters([]);
+    setActiveId(null);
+    setGoals([]);
+    setStrokes([]);
+    setBubble(null);
+    setWorld('plain');
+    setMode('draw');
+    setConsent(null); // back to the parent screen
+    setAdultMode(false);
   };
 
   const deleteCharacter = () => {
@@ -209,8 +252,21 @@ export default function App() {
 
   if (!loaded) return <View style={styles.root} />;
 
+  if (!consent) {
+    return <ParentConsent onAccept={(c) => setConsent({ ...c, acceptedAt: new Date().toISOString() })} />;
+  }
+
   if (adultMode) {
-    return <AdultArea goals={goals} setGoals={setGoals} onClose={() => setAdultMode(false)} />;
+    return (
+      <AdultArea
+        goals={goals}
+        setGoals={setGoals}
+        choices={{ mic: consent.mic, camera: consent.camera }}
+        setChoices={(c) => setConsent({ ...c, acceptedAt: new Date().toISOString() })}
+        onWipe={eraseEverything}
+        onClose={() => setAdultMode(false)}
+      />
+    );
   }
 
   return (
@@ -338,9 +394,8 @@ export default function App() {
                 style={[styles.aliveBtn, full && { opacity: 0.4 }]}
                 disabled={full}
                 onPress={() => {
-                  stopStory();
+                  quiet();
                   setBubble(null);
-                  setMood('idle');
                   setStrokes([]);
                   setMode('draw');
                 }}
@@ -350,11 +405,11 @@ export default function App() {
                 <Text style={styles.aliveEmoji}>✏️</Text>
                 <Text style={styles.aliveText}>ציור</Text>
               </Pressable>
-              <Pressable
+              {consent.camera ? <Pressable
                 style={[styles.aliveBtn, full && { opacity: 0.4 }]}
                 disabled={full}
                 onPress={() => {
-                  stopStory();
+                  quiet();
                   Speech.stop();
                   setCaptureOpen(true);
                 }}
@@ -363,7 +418,7 @@ export default function App() {
               >
                 <Text style={styles.aliveEmoji}>🎥</Text>
                 <Text style={styles.aliveText}>מצילום</Text>
-              </Pressable>
+              </Pressable> : null}
               <Pressable
                 style={styles.aliveBtn}
                 onPress={() => setConfirmOpen(true)}
@@ -392,6 +447,7 @@ export default function App() {
         onCancel={() => setGateOpen(false)}
         onPass={() => {
           setGateOpen(false);
+          quiet();
           setAdultMode(true);
         }}
       />
