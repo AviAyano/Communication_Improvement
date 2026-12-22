@@ -1,8 +1,8 @@
 # מדיניות פרטיות: מדברים בציור
 
-בתוקף מיום: [תאריך הפרסום]
-המפרסם: [שם המפרסם כפי שיופיע בחנויות]
-יצירת קשר: [כתובת אימייל ציבורית]
+בתוקף מיום: 22.12.2026
+המפרסם: Avi A
+יצירת קשר: avi.a.heystory@gmail.com
 
 האפליקציה מיועדת לילדים ולמשפחותיהם. כל המידע נשאר במכשיר. אין לנו שרת, ואיננו מקבלים מידע על הילד או על ההורה.
 
@@ -31,9 +31,9 @@
 
 # Privacy Policy: Medabrim BeTziyur
 
-Effective: [publication date]
-Publisher: [publisher name as shown in the stores]
-Contact: [public email address]
+Effective: 22 December 2026
+Publisher: Avi A
+Contact: avi.a.heystory@gmail.com
 
 This app is made for children and their families. All data stays on the device. We have no server and receive no information about the child or the parent.
 

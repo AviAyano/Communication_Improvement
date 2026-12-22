@@ -4,6 +4,8 @@ import Svg, { Circle, Line, Path, Rect } from 'react-native-svg';
 import { Prop } from '../engine/stories';
 import { WorldId } from '../engine/worlds';
 import { Action, Character } from '../model/types';
+import { theme } from '../theme/colors';
+import T from '../ui/T';
 import CharacterSprite, { aspectOf, Frame, Mood } from './CharacterSprite';
 
 type Props = {
@@ -23,13 +25,18 @@ export default function Stage({ characters, activeId, setActiveId, mood, world, 
   const [size, setSize] = useState({ w: 0, h: 0 });
   const frames = useMemo(() => layout(characters, size.w, size.h), [characters, size.w, size.h]);
   const active = frames.find((f) => f.id === activeId) ?? frames[0];
-  const bubbleW = Math.min(320, size.w - 120);
+  const bubbleW = Math.min(420, size.w - 90);
 
   return (
-    <View style={StyleSheet.absoluteFill} onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+    <View
+      style={StyleSheet.absoluteFill}
+      onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+    >
       {size.w > 0 && world === 'nightCity' && active ? <Webs from={active.frame} w={size.w} /> : null}
       {size.w > 0 && props.includes('moon') ? <Text style={[styles.prop, { right: 120, top: 40, fontSize: 64 }]}>🌙</Text> : null}
-      {size.w > 0 && props.includes('flag') ? <Text style={[styles.prop, { left: 16, bottom: 30, fontSize: 48 }]}>🏁</Text> : null}
+      {size.w > 0 && props.includes('flag') ? (
+        <Text style={[styles.prop, { left: 16, bottom: 30, fontSize: 48 }]}>🏁</Text>
+      ) : null}
       {size.w > 0 && (props.includes('hoop') || props.includes('shot')) ? <Hoop w={size.w} h={size.h} /> : null}
       {frames.map(({ id, frame }) => {
         const c = characters.find((x) => x.id === id)!;
@@ -53,11 +60,25 @@ export default function Stage({ characters, activeId, setActiveId, mood, world, 
       {props.includes('notes') ? <Floaters emoji={['🎵', '🎶', '🎵']} w={size.w} h={size.h} /> : null}
       {props.includes('confetti') ? <Floaters emoji={['🎉', '⭐', '🎊', '✨']} w={size.w} h={size.h} /> : null}
       {bubble ? (
-        <View style={[styles.bubble, { top: 56, left: 12, width: bubbleW }]} pointerEvents="none">
+        <View style={[styles.bubble, { top: 66, left: 14, maxWidth: bubbleW }]} pointerEvents="none">
           {characters.length > 1 && active ? (
-            <Text style={styles.bubbleName}>{characters.find((c) => c.id === active.id)?.name}:</Text>
+            <T weight="bold" style={styles.bubbleName}>
+              {characters.find((c) => c.id === active.id)?.name}
+            </T>
           ) : null}
-          <Text style={styles.bubbleText}>{bubble}</Text>
+          <T weight="medium" style={styles.bubbleText}>
+            {bubble}
+          </T>
+          <Svg width={34} height={24} style={styles.bubbleTail}>
+            <Path d="M3 0c2 10 0 16-2 22 12-3 22-11 27-22z" fill="white" />
+            <Path
+              d="M3 0c2 10 0 16-2 22 12-3 22-11 27-22"
+              fill="none"
+              stroke={theme.accent}
+              strokeWidth={3}
+              strokeLinejoin="round"
+            />
+          </Svg>
         </View>
       ) : null}
     </View>
@@ -114,7 +135,6 @@ function Hoop({ w, h }: { w: number; h: number }) {
       <Rect x={42} y={18} width={26} height={20} fill="none" stroke="#E57373" strokeWidth={3} />
       <Line x1={25} y1={52} x2={85} y2={52} stroke="#FF7043" strokeWidth={5} />
       <Path d="M28 54 L40 80 L55 56 L70 80 L82 54" stroke="#ECEFF1" strokeWidth={2} fill="none" />
-
     </Svg>
   );
 }
@@ -132,7 +152,16 @@ function Ball({ frame }: { frame: Frame }) {
     return () => a.stop();
   }, []);
   const translateY = v.interpolate({ inputRange: [0, 1], outputRange: [0, 70] });
-  return <Animated.Text style={[styles.prop, { left: frame.x + frame.w * 0.8, top: frame.y + frame.h * 0.55, fontSize: 36, transform: [{ translateY }] }]}>🏀</Animated.Text>;
+  return (
+    <Animated.Text
+      style={[
+        styles.prop,
+        { left: frame.x + frame.w * 0.8, top: frame.y + frame.h * 0.55, fontSize: 36, transform: [{ translateY }] },
+      ]}
+    >
+      🏀
+    </Animated.Text>
+  );
 }
 
 function Shot({ frame, w, h }: { frame: Frame; w: number; h: number }) {
@@ -147,7 +176,11 @@ function Shot({ frame, w, h }: { frame: Frame; w: number; h: number }) {
   const ty = hoop.y - 10;
   const translateX = v.interpolate({ inputRange: [0, 1], outputRange: [0, tx - sx] });
   const translateY = v.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, ty - sy - 120, ty - sy] });
-  return <Animated.Text style={[styles.prop, { left: sx, top: sy, fontSize: 36, transform: [{ translateX }, { translateY }] }]}>🏀</Animated.Text>;
+  return (
+    <Animated.Text style={[styles.prop, { left: sx, top: sy, fontSize: 36, transform: [{ translateX }, { translateY }] }]}>
+      🏀
+    </Animated.Text>
+  );
 }
 
 // the object the character mentioned pops up next to it and bobs gently
@@ -168,7 +201,10 @@ function Spot({ emoji, frame }: { emoji: string; frame: Frame }) {
   const translateY = bob.interpolate({ inputRange: [0, 1], outputRange: [0, -12] });
   return (
     <Animated.Text
-      style={[styles.prop, { left: frame.x + frame.w / 2 - 36, top: frame.y - 90, fontSize: 64, transform: [{ scale: pop }, { translateY }] }]}
+      style={[
+        styles.prop,
+        { left: frame.x + frame.w / 2 - 36, top: frame.y - 90, fontSize: 64, transform: [{ scale: pop }, { translateY }] },
+      ]}
     >
       {emoji}
     </Animated.Text>
@@ -188,18 +224,33 @@ function Floaters({ emoji, w, h }: { emoji: string[]; w: number; h: number }) {
 function Floater({ emoji, x, h, delay }: { emoji: string; x: number; h: number; delay: number }) {
   const v = useRef(new Animated.Value(0)).current;
   useEffect(() => {
-    const a = Animated.loop(Animated.timing(v, { toValue: 1, duration: 2600, delay, easing: Easing.out(Easing.quad), useNativeDriver: true }));
+    const a = Animated.loop(
+      Animated.timing(v, { toValue: 1, duration: 2600, delay, easing: Easing.out(Easing.quad), useNativeDriver: true }),
+    );
     a.start();
     return () => a.stop();
   }, []);
   const translateY = v.interpolate({ inputRange: [0, 1], outputRange: [h * 0.7, h * 0.15] });
   const opacity = v.interpolate({ inputRange: [0, 0.2, 0.8, 1], outputRange: [0, 1, 1, 0] });
-  return <Animated.Text style={[styles.prop, { left: x, top: 0, fontSize: 32, opacity, transform: [{ translateY }] }]}>{emoji}</Animated.Text>;
+  return (
+    <Animated.Text style={[styles.prop, { left: x, top: 0, fontSize: 32, opacity, transform: [{ translateY }] }]}>
+      {emoji}
+    </Animated.Text>
+  );
 }
 
 const styles = StyleSheet.create({
   prop: { position: 'absolute' },
-  bubble: { position: 'absolute', backgroundColor: 'white', borderRadius: 20, padding: 14, borderWidth: 2, borderColor: '#D3E3EE' },
-  bubbleName: { fontSize: 16, color: '#5B8DB8', fontWeight: '700', textAlign: 'right' },
-  bubbleText: { fontSize: 20, color: '#3A4A5A', textAlign: 'right', lineHeight: 28 },
+  bubble: {
+    position: 'absolute',
+    backgroundColor: 'white',
+    borderRadius: 24,
+    paddingVertical: 12,
+    paddingHorizontal: 18,
+    borderWidth: 3,
+    borderColor: theme.accent,
+  },
+  bubbleTail: { position: 'absolute', bottom: -23, left: 48 },
+  bubbleName: { fontSize: 15, color: theme.accent },
+  bubbleText: { fontSize: 21, lineHeight: 29 },
 });

@@ -1,6 +1,8 @@
 import React from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { brushSizes, crayons, theme } from '../theme/colors';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import Svg, { Path, Rect } from 'react-native-svg';
+import { brushSizes, crayonNames, crayons, theme } from '../theme/colors';
+import ToyButton from '../ui/ToyButton';
 
 type Props = {
   color: string;
@@ -15,126 +17,93 @@ type Props = {
   canUndo: boolean;
 };
 
-// Large (>= 56pt) touch targets, icons instead of words, no flashing.
+const BRUSH_NAMES = ['קו דק', 'קו בינוני', 'קו עבה'];
+
+// The drawing table: a row of crayons (the chosen one stands taller), then the tools.
 export default function Toolbar(p: Props) {
   return (
     <View style={styles.bar}>
-      <ScrollView horizontal contentContainerStyle={styles.row} showsHorizontalScrollIndicator={false}>
-        {crayons.map((c) => {
-          const selected = !p.erase && p.color === c;
-          return (
-            <Pressable
-              key={c}
-              accessibilityRole="button"
-              accessibilityLabel={`צבע ${c}`}
-              accessibilityState={{ selected }}
-              onPress={() => {
-                p.setColor(c);
-                p.setErase(false);
-              }}
-              style={[styles.swatch, { backgroundColor: c }, selected && styles.selected]}
-            />
-          );
-        })}
-      </ScrollView>
-      <View style={[styles.row, { flexWrap: 'wrap', rowGap: 8 }]}>
-        {brushSizes.map((w) => (
-          <Pressable
-            key={w}
-            accessibilityRole="button"
-            accessibilityLabel={`עובי ${w}`}
-            onPress={() => p.setWidth(w)}
-            style={[styles.tool, p.width === w && styles.selected]}
-          >
-            <View
-              style={{
-                width: w,
-                height: w,
-                borderRadius: w / 2,
-                backgroundColor: p.erase ? theme.text : p.color,
-              }}
-            />
-          </Pressable>
+      <ScrollView horizontal contentContainerStyle={styles.crayons} showsHorizontalScrollIndicator={false}>
+        {crayons.map((c, i) => (
+          <Crayon
+            key={c}
+            color={c}
+            name={crayonNames[i]}
+            selected={!p.erase && p.color === c}
+            onPress={() => {
+              p.setColor(c);
+              p.setErase(false);
+            }}
+          />
         ))}
-        <ToolButton label="מחק" emoji="🧽" active={p.erase} onPress={() => p.setErase(!p.erase)} />
-        <ToolButton label="בטל" emoji="↩️" onPress={p.onUndo} disabled={!p.canUndo} />
-        <ToolButton label="מחיקת הדמות" emoji="🗑️" onPress={p.onClear} disabled={!p.canUndo} />
-        <SaveButton onPress={p.onSave} disabled={!p.canUndo} />
+      </ScrollView>
+      <View style={styles.tools}>
+        <View style={styles.group}>
+          {brushSizes.map((w, i) => (
+            <ToyButton key={w} size={52} a11y={BRUSH_NAMES[i]} selected={p.width === w} onPress={() => p.setWidth(w)}>
+              <Svg width={36} height={36} viewBox="0 0 36 36">
+                <Path
+                  d="M7 24c5-16 10 8 22-12"
+                  stroke={p.erase ? theme.text : p.color}
+                  strokeWidth={[3, 7, 12][i]}
+                  strokeLinecap="round"
+                  fill="none"
+                />
+              </Svg>
+            </ToyButton>
+          ))}
+          <ToyButton size={52} icon="eraser" a11y="מחק" selected={p.erase} onPress={() => p.setErase(!p.erase)} />
+        </View>
+        <View style={styles.group}>
+          <ToyButton size={52} icon="undo" a11y="ביטול הקו האחרון" onPress={p.onUndo} disabled={!p.canUndo} />
+          <ToyButton size={52} face="rose" icon="trash" a11y="מחיקת הציור" onPress={p.onClear} disabled={!p.canUndo} />
+        </View>
       </View>
+      <ToyButton
+        row
+        face="leaf"
+        icon="wake"
+        label="שמירה"
+        a11y="שמירה, והדמות מתעוררת לחיים"
+        onPress={p.onSave}
+        disabled={!p.canUndo}
+        style={styles.save}
+      />
     </View>
   );
 }
 
-function SaveButton({ onPress, disabled }: { onPress: () => void; disabled: boolean }) {
+function Crayon({ color, name, selected, onPress }: { color: string; name: string; selected: boolean; onPress: () => void }) {
   return (
     <Pressable
-      accessibilityRole="button"
-      accessibilityLabel="שמירה, והדמות מתעוררת לחיים"
       onPress={onPress}
-      disabled={disabled}
-      style={[styles.save, disabled && { opacity: 0.35 }]}
-    >
-      <Text style={styles.emoji}>✨</Text>
-      <Text style={styles.saveText}>שמירה</Text>
-    </Pressable>
-  );
-}
-
-function ToolButton(props: {
-  label: string;
-  emoji: string;
-  active?: boolean;
-  disabled?: boolean;
-  hint?: string;
-  onPress?: () => void;
-  onLongPress?: () => void;
-}) {
-  return (
-    <Pressable
       accessibilityRole="button"
-      accessibilityLabel={props.label}
-      accessibilityHint={props.hint}
-      disabled={props.disabled}
-      onPress={props.onPress}
-      onLongPress={props.onLongPress}
-      delayLongPress={800}
-      style={[styles.tool, props.active && styles.selected, props.disabled && { opacity: 0.35 }]}
+      accessibilityLabel={`צבע ${name}`}
+      accessibilityState={{ selected }}
+      style={{ width: 48, height: 74, overflow: 'hidden', alignItems: 'center' }}
     >
-      <Text style={styles.emoji}>{props.emoji}</Text>
+      <Svg width={42} height={90} viewBox="0 0 42 90" style={{ marginTop: selected ? 0 : 20 }}>
+        <Path d="M14 22 18 6q3-4 6 0l4 16z" fill={color} stroke={theme.text} strokeWidth={2.5} strokeLinejoin="round" />
+        <Rect x={5} y={22} width={32} height={80} rx={5} fill={color} stroke={theme.text} strokeWidth={2.5} />
+        <Path d="M5 34h32M5 40h32" stroke={theme.text} strokeWidth={2.5} opacity={0.55} />
+        <Rect x={10} y={48} width={6} height={40} rx={3} fill="#FFFFFF" opacity={0.45} />
+      </Svg>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  bar: {
-    backgroundColor: theme.toolbar,
-    borderTopWidth: 2,
-    borderColor: theme.toolbarBorder,
-    paddingVertical: 8,
-    gap: 8,
-  },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 12 },
-  swatch: { width: 48, height: 48, borderRadius: 24, borderWidth: 3, borderColor: 'white' },
-  tool: {
-    width: 56,
-    height: 56,
-    borderRadius: 16,
-    backgroundColor: 'white',
-    alignItems: 'center',
+  bar: { backgroundColor: theme.toolbar, gap: 10, paddingBottom: 10 },
+  // the crayons stand in a tray: they stick out over the paper, and the tray edge hides their lower part
+  crayons: {
+    paddingHorizontal: 10,
+    paddingTop: 6,
+    flexGrow: 1,
     justifyContent: 'center',
-    borderWidth: 3,
-    borderColor: 'transparent',
+    borderBottomWidth: 5,
+    borderColor: theme.toolbarBorder,
   },
-  selected: { borderColor: theme.accent, transform: [{ scale: 1.08 }] },
-  emoji: { fontSize: 26 },
-  save: {
-    height: 56,
-    paddingHorizontal: 16,
-    borderRadius: 16,
-    backgroundColor: '#81C784',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-  },
-  saveText: { fontSize: 18, fontWeight: '700', color: 'white' },
+  tools: { flexDirection: 'row', justifyContent: 'center', gap: 18, paddingHorizontal: 8, flexWrap: 'wrap', rowGap: 8 },
+  group: { flexDirection: 'row', gap: 7 },
+  save: { alignSelf: 'center', width: '92%', maxWidth: 420, alignItems: 'stretch' },
 });

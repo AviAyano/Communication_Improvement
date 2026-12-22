@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Modal, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { theme } from '../theme/colors';
+import T from '../ui/T';
 
 // Adult area gate, in the spirit of Apple Kids Category / Google Families rules:
 // an arithmetic question beyond the multiplication table that older children (up to 12)
@@ -68,10 +69,12 @@ export default function ParentGate({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
       <View style={styles.backdrop}>
         <View style={styles.card}>
-          <Text style={styles.title}>אזור מבוגרים</Text>
-          <Text style={styles.q}>
+          <T weight="bold" style={styles.title}>
+            אזור מבוגרים
+          </T>
+          <T style={styles.q}>
             כמה זה {TEENS[q.a]} כפול {DIGITS[q.b]}?
-          </Text>
+          </T>
           <TextInput
             value={answer}
             onChangeText={setAnswer}
@@ -80,13 +83,17 @@ export default function ParentGate({
             maxLength={3}
             accessibilityLabel="תשובה"
           />
-          {message ? <Text style={styles.message}>{message}</Text> : null}
+          {message ? <T style={styles.message}>{message}</T> : null}
           <View style={styles.row}>
             <Pressable onPress={onCancel} style={[styles.btn, styles.cancel]}>
-              <Text style={styles.btnText}>ביטול</Text>
+              <T weight="bold" style={styles.btnText}>
+                ביטול
+              </T>
             </Pressable>
             <Pressable onPress={check} style={styles.btn}>
-              <Text style={[styles.btnText, { color: 'white' }]}>אישור</Text>
+              <T weight="bold" style={[styles.btnText, { color: 'white' }]}>
+                אישור
+              </T>
             </Pressable>
           </View>
         </View>
@@ -98,7 +105,7 @@ export default function ParentGate({
 const styles = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: '#0006', alignItems: 'center', justifyContent: 'center' },
   card: { backgroundColor: 'white', borderRadius: 20, padding: 24, width: 320, gap: 14 },
-  title: { fontSize: 22, fontWeight: '700', color: theme.text, textAlign: 'right' },
+  title: { fontSize: 22, color: theme.text, textAlign: 'right' },
   q: { fontSize: 18, color: theme.text, textAlign: 'right' },
   input: {
     borderWidth: 2,
@@ -112,5 +119,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', gap: 10, justifyContent: 'flex-end' },
   btn: { backgroundColor: theme.accent, paddingVertical: 12, paddingHorizontal: 20, borderRadius: 12 },
   cancel: { backgroundColor: theme.toolbar },
-  btnText: { fontSize: 16, color: theme.text, fontWeight: '600' },
+  btnText: { fontSize: 16, color: theme.text },
 });
