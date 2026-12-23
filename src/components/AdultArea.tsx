@@ -108,7 +108,7 @@ export default function AdultArea({
         <T weight="bold" style={[styles.h1, { textAlign: 'right', marginTop: 16 }]}>
           פרטיות והרשאות
         </T>
-        <PrivacySettings value={choices} onChange={setChoices} />
+        <PrivacySettings value={choices} onChange={setChoices} showEcho />
         <Pressable onPress={() => setPolicy(true)} style={styles.plain} accessibilityRole="button">
           <T weight="bold" style={styles.plainText}>
             מדיניות פרטיות

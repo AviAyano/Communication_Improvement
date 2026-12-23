@@ -5,10 +5,19 @@ import { theme } from '../theme/colors';
 import T from '../ui/T';
 import Icon, { IconName } from '../ui/Icon';
 
-export type Choices = { mic: boolean; camera: boolean };
+export type Choices = { mic: boolean; camera: boolean; echo: boolean };
 
-// The two choices a parent makes. Both start off, and can be changed at any time in the adult area.
-export default function PrivacySettings({ value, onChange }: { value: Choices; onChange: (c: Choices) => void }) {
+// The microphone and camera start off, and can be changed at any time in the adult area.
+// `showEcho` adds the switch for repeating the child's words (adult area only).
+export default function PrivacySettings({
+  value,
+  onChange,
+  showEcho,
+}: {
+  value: Choices;
+  onChange: (c: Choices) => void;
+  showEcho?: boolean;
+}) {
   // The phone has its own microphone permission. Ask for it here, while the parent is looking,
   // and say so when it is blocked: otherwise the switch is on but the microphone never opens.
   const [blocked, setBlocked] = useState(false);
@@ -52,6 +61,15 @@ export default function PrivacySettings({ value, onChange }: { value: Choices; o
             הטלפון חוסם את המיקרופון. לחצו כאן כדי לאשר אותו בהגדרות הטלפון.
           </T>
         </Pressable>
+      ) : null}
+      {showEcho && value.mic ? (
+        <Row
+          icon="ear"
+          title="לחזור על דברי הילד"
+          text="פעם או פעמיים בחצי שעה הדמות משמיעה לילד את מה שאמר, בקול שלו. אפשר לכבות אם לא נעים לו לשמוע את עצמו."
+          on={value.echo}
+          set={(echo) => onChange({ ...value, echo })}
+        />
       ) : null}
       <Row
         icon="camera"
