@@ -26,3 +26,9 @@ npx eas-cli@latest submit --platform android
 npx eas-cli@latest submit --platform ios
 ```
 אנדרואיד עולה כטיוטה למסלול הבדיקה הפנימית. iOS עולה ל-TestFlight. הפרסום לציבור נעשה ידנית בכל קונסולה.
+
+## קובץ אנדרואיד שנבנה בלי EAS
+הקובץ הראשון (1.0.0, versionCode 1) נבנה מקומית ב-Docker מתוך `npx expo prebuild --platform android` עם `EAS_BUILD_PROFILE=production`, ונחתם במפתח העלאה (upload key).
+- כל עדכון חייב להיחתם באותו מפתח. אם עוברים ל-EAS, מעלים אליו את אותו keystore עם `eas credentials`.
+- אסור לשמור את המפתח או את הסיסמה שלו ב-GitHub.
+- בכל העלאה לחנות מגדילים את `android.versionCode`.

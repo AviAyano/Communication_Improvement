@@ -81,6 +81,9 @@ export default function ParentGate({
             keyboardType="number-pad"
             style={styles.input}
             maxLength={3}
+            autoFocus
+            returnKeyType="done"
+            onSubmitEditing={check}
             accessibilityLabel="תשובה"
           />
           {message ? <T style={styles.message}>{message}</T> : null}
@@ -103,7 +106,8 @@ export default function ParentGate({
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: '#0006', alignItems: 'center', justifyContent: 'center' },
+  // near the top, so the keyboard never covers the buttons
+  backdrop: { flex: 1, backgroundColor: '#0006', alignItems: 'center', paddingTop: '20%' },
   card: { backgroundColor: 'white', borderRadius: 20, padding: 24, width: 320, gap: 14 },
   title: { fontSize: 22, color: theme.text, textAlign: 'right' },
   q: { fontSize: 18, color: theme.text, textAlign: 'right' },

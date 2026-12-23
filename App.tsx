@@ -41,6 +41,7 @@ export default function App() {
   if (!fontsReady && !fontError) return <View style={styles.root} />;
   return (
     <SafeAreaProvider>
+      <StatusBar style="dark" />
       <Main />
     </SafeAreaProvider>
   );
@@ -366,7 +367,6 @@ function Main() {
   return (
     <SafeAreaView style={styles.root}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
-        <StatusBar style="dark" />
         <View style={{ flex: 1 }}>
           {mode === 'draw' ? (
             <>
