@@ -232,8 +232,7 @@ function Main() {
         setMood('idle');
         resolve(t);
       };
-      const ok = await listener.start();
-      if (!ok) {
+      if ((await listener.start()) !== 'ok') {
         storyWaiter.current = null;
         setMood('idle');
         resolve(null);

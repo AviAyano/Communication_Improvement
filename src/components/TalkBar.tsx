@@ -33,6 +33,13 @@ type Props = {
   closeTray: () => void;
 };
 
+// Said in the bubble every time the microphone button cannot work, so it never looks dead.
+const MIC_PROBLEM = {
+  off: 'כדי לדבר בקול, צריך שמבוגר ידליק את המיקרופון באזור המבוגרים. אפשר גם לכתוב לי.',
+  denied: 'הטלפון חוסם את המיקרופון. מבוגר יכול לאשר אותו בהגדרות הטלפון. אפשר גם לכתוב לי.',
+  failed: 'המיקרופון לא נפתח. אפשר לנסות שוב, או לכתוב לי.',
+};
+
 // Conversation controls shown once the character is alive.
 // Flow: character greets -> mic pulses "your turn" -> child talks -> the turn ends
 // by itself after a pause (or by tapping again) -> character answers -> repeat.
@@ -110,7 +117,7 @@ export default function TalkBar({
   }, [world]);
 
   turnRef.current = onTurn;
-  const { listening, denied, failed, allowed, start, stop } = listener;
+  const { listening, hearing, start, stop } = listener;
 
   // greet as soon as the character comes alive
   useEffect(() => {
@@ -144,28 +151,15 @@ export default function TalkBar({
       stop();
       return;
     }
-    if (!allowed) {
-      onBubble('כדי לדבר בקול, צריך שמבוגר ידליק את המיקרופון באזור המבוגרים. אפשר גם לכתוב לי.');
-      return;
-    }
     if (speaking) Speech.stop();
     setYourTurn(false);
     onMood('listening');
     onBubble(null);
-    const ok = await start();
-    if (!ok) onMood('idle');
+    const result = await start();
+    // stopping the character's voice above also sets the mood, so set it again once the microphone is open
+    onMood(result === 'ok' ? 'listening' : 'idle');
+    if (result !== 'ok' && result !== 'cancelled') onBubble(MIC_PROBLEM[result]);
   };
-
-  useEffect(() => {
-    if (failed) onBubble('המיקרופון לא נפתח. אפשר לסגור את האפליקציה ולפתוח שוב, או לכתוב לי.');
-  }, [failed]);
-
-  useEffect(() => {
-    if (denied) {
-      onMood('idle');
-      onBubble('כדי לדבר איתי צריך לאשר את המיקרופון בהגדרות.');
-    }
-  }, [denied]);
 
   return (
     <>
@@ -242,7 +236,7 @@ export default function TalkBar({
                 <Icon name={listening ? 'ear' : speaking ? 'talking' : 'mic'} size={54} />
               </Pressable>
               <T weight="bold" center style={{ fontSize: 15, marginTop: 2 }}>
-                {listening ? 'מקשיב' : speaking ? 'מדבר' : 'לדבר'}
+                {hearing ? 'שומע אותך!' : listening ? 'מקשיב' : speaking ? 'מדבר' : 'לדבר'}
               </T>
             </Animated.View>
             <View style={styles.side}>
