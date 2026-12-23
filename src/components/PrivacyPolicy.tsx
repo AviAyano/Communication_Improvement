@@ -5,7 +5,7 @@ import { theme } from '../theme/colors';
 import T from '../ui/T';
 import ToyButton from '../ui/ToyButton';
 
-// Shown inside the app, with no link out to the web. Keep in step with docs/store/privacy-policy.md.
+// Shown inside the app, with no link out to the web. Keep in step with docs/privacy/index.html.
 const SECTIONS: [string, string][] = [
   [
     'מה נשמר',

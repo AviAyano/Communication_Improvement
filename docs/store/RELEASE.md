@@ -3,7 +3,7 @@
 ## לפני הבנייה הראשונה
 1. חשבון Expo, חשבון Apple Developer וחשבון Google Play Console.
 2. החלטה סופית על מזהה האפליקציה (`com.kidstalk.app` ב-`app.json`). אחרי הפרסום אי אפשר לשנות אותו.
-3. פרסום `privacy-policy.md` בכתובת ציבורית.
+3. פרסום `docs/privacy/index.html` בכתובת ציבורית.
 
 ## בנייה ובדיקה על מכשיר
 ```bash
