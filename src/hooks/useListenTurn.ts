@@ -8,7 +8,7 @@ import {
 import { File } from 'expo-file-system';
 import * as Speech from 'expo-speech';
 import { useEffect, useRef, useState } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { ChildTurn } from '../engine/conversation';
 import { createTurnDetector } from '../engine/turnDetector';
 
@@ -77,7 +77,7 @@ export function useListenTurn(onTurn: (t: ChildTurn) => void, allowed: boolean) 
         await wait(500);
         await open();
       }
-      if (mine !== generation.current) {
+      if (mine !== generation.current || AppState.currentState === 'background') {
         await discard();
         await playbackMode();
         return 'cancelled';
@@ -100,6 +100,11 @@ export function useListenTurn(onTurn: (t: ChildTurn) => void, allowed: boolean) 
   // stop the microphone and delete the temporary audio file
   const release = async () => {
     stopping.current = true;
+    try {
+      // On Android the app crashes when it goes to the background, or comes back, while the recorder
+      // is still closing: expo-audio pauses or resumes it in the middle. It skips a paused recorder.
+      if (Platform.OS === 'android') recorder.pause();
+    } catch {}
     try {
       await recorder.stop();
     } catch {}
