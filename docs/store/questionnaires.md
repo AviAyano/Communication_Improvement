@@ -54,4 +54,4 @@ Data Not Collected.
 | Parental controls | יש: שער מבוגרים |
 
 ## הערות לבודק של Apple (App Review notes)
-The app works fully offline and has no account. On first launch a parent reads the privacy screen, chooses whether to allow the microphone and camera, and answers a multiplication question (the parental gate). The adult area opens with a 3-second press on the family icon at the top left. The microphone is used only to measure volume. Recordings and pictures are deleted on the device right after use.
+The app works fully offline and has no account. On first launch a parent reads the privacy screen, chooses whether to allow the microphone and camera, and answers a multiplication question (the parental gate). The adult area opens with a 3-second press on the family icon at the top left. The microphone is used to measure volume, and now and then the character plays the child's own words back once. There is no speech recognition. Recordings and pictures are deleted on the device right after use.

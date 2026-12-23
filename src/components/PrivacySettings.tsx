@@ -37,7 +37,7 @@ export default function PrivacySettings({ value, onChange }: { value: Choices; o
       <Row
         icon="mic"
         title="מיקרופון"
-        text="כדי שהדמות תדע מתי הילד מדבר. נבדקת רק עוצמת הקול, וההקלטה הזמנית נמחקת מיד."
+        text="כדי שהדמות תדע מתי הילד מדבר. לפעמים היא משמיעה לילד שוב את מה שאמר. ההקלטה נשארת במכשיר ונמחקת מיד אחר כך."
         on={value.mic}
         set={setMic}
       />

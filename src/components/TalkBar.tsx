@@ -5,6 +5,7 @@ import { ChildTurn, greeting, initialState, nextLine, nextLineFromText } from '.
 import { worldById, WorldId } from '../engine/worlds';
 import { Listener } from '../hooks/useListenTurn';
 import { speakLikeCartoon, useBestVoice } from '../voice/cartoonVoice';
+import { echoRate } from '../voice/echoPlayer';
 import { ConversationGoal } from '../model/types';
 import { LIMITS } from '../security/sanitize';
 import { voicePresets } from '../model/voices';
@@ -25,7 +26,7 @@ type Props = {
   characterName?: string;
   onInteract?: (source: 'mic' | 'type') => void; // child takes a turn
   listener: Listener; // shared microphone (also used by stories)
-  turnRef: React.MutableRefObject<((t: ChildTurn) => void) | null>;
+  turnRef: React.MutableRefObject<((t: ChildTurn) => boolean | void) | null>;
   onShow?: (emoji: string) => void; // show an object on stage (e.g. an orange fish)
   before: React.ReactNode; // dock buttons on each side of the microphone
   after: React.ReactNode;
@@ -74,13 +75,21 @@ export default function TalkBar({
 
   const bestVoice = useBestVoice('he');
 
-  const say = (text: string) => {
+  // goes up with everything new that happens, so an interrupted repeat does not continue
+  const utterance = useRef(0);
+
+  const say = (text: string, then?: () => void) => {
+    const mine = ++utterance.current;
     Speech.stop();
     setSpeaking(true);
     setYourTurn(false);
     onMood('talking');
     onBubble(text);
     const done = () => {
+      if (then) {
+        if (mine === utterance.current) then();
+        return;
+      }
       setSpeaking(false);
       setYourTurn(true);
       onMood('idle');
@@ -89,9 +98,22 @@ export default function TalkBar({
   };
 
   const onTurn = (t: ChildTurn) => {
-    const { text, state } = nextLine(conv.current, t, goal);
+    const { text, state, echoIntro } = nextLine(conv.current, t, goal);
     conv.current = state;
-    say(text);
+    if (!echoIntro) {
+      say(text);
+      return false;
+    }
+    // "I heard you" -> the child's own words, while the character's mouth moves -> the answer
+    say(echoIntro, async () => {
+      const mine = utterance.current;
+      const result = await listener.playBack(echoRate(voiceRef.current));
+      if (mine !== utterance.current) return;
+      if (result !== 'stopped') return say(text);
+      setSpeaking(false);
+      setYourTurn(true);
+    });
+    return true;
   };
 
   // typed turn: the character reacts to the actual words
@@ -99,6 +121,7 @@ export default function TalkBar({
     const text = draft.trim();
     if (!text) return;
     onInteract?.('type');
+    listener.forget();
     setDraft('');
     Keyboard.dismiss();
     const { text: reply, state, show } = nextLineFromText(conv.current, text, goal);
@@ -112,6 +135,7 @@ export default function TalkBar({
   useEffect(() => {
     if (world === conv.current.world) return;
     conv.current = { ...conv.current, world };
+    listener.forget();
     const w = worldById(world);
     say(w.chat.length ? `${w.enter[0]} ${w.chat[0]}` : w.enter[0]);
   }, [world]);
@@ -124,6 +148,8 @@ export default function TalkBar({
     const id = setTimeout(() => say(greeting(goal, characterName)), 700);
     return () => {
       clearTimeout(id);
+      utterance.current++;
+      listener.forget();
       Speech.stop();
     };
   }, []);
@@ -151,7 +177,12 @@ export default function TalkBar({
       stop();
       return;
     }
-    if (speaking) Speech.stop();
+    if (speaking) {
+      utterance.current++;
+      listener.forget();
+      Speech.stop();
+      setSpeaking(false);
+    }
     setYourTurn(false);
     onMood('listening');
     onBubble(null);
@@ -177,6 +208,7 @@ export default function TalkBar({
                   onPress={() => {
                     onInteract?.('type'); // stops a running story
                     if (listening) stop();
+                    listener.forget();
                     setVoiceId(v.id);
                     voiceRef.current = v;
                     setVoicesOpen(false);

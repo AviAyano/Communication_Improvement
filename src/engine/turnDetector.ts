@@ -41,7 +41,12 @@ export function createTurnDetector(startedAt: number) {
       // if no volume readings arrive at all (some devices / web), fall back to "held the turn long enough"
       const spoke = readings > 2 ? firstLoud > 0 : now - startedAt > 1200;
       const durationSec = spoke && firstLoud ? Math.max(0.3, (lastLoud - firstLoud) / 1000) : 0;
-      return { spoke, durationSec };
+      // one loud reading is more likely a knock than a word
+      const speech =
+        lastLoud > firstLoud
+          ? { from: (firstLoud - startedAt) / 1000, to: (lastLoud - startedAt) / 1000 }
+          : undefined;
+      return { spoke, durationSec, speech };
     },
   };
 }
