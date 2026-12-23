@@ -1,4 +1,5 @@
 import {
+  getRecordingPermissionsAsync,
   RecordingPresets,
   requestRecordingPermissionsAsync,
   setAudioModeAsync,
@@ -60,7 +61,10 @@ export function useListenTurn(onTurn: (t: ChildTurn) => void, allowed: boolean) 
     starting.current = true;
     const mine = generation.current;
     try {
-      const perm = await requestRecordingPermissionsAsync();
+      // On Android even a granted request opens a system screen, which counts as leaving the app:
+      // it cancels this turn or crashes the recorder. Ask only when the permission is missing.
+      let perm = await getRecordingPermissionsAsync();
+      if (!perm.granted) perm = await requestRecordingPermissionsAsync();
       if (!perm.granted) return 'denied';
       // let the character's voice release the audio session first (iOS)
       await Speech.stop();
