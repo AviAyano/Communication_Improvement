@@ -82,7 +82,7 @@ function Main() {
 
   // one shared microphone: normal conversation turns go to the TalkBar,
   // story turns go to the waiting story step
-  const turnRef = useRef<((t: ChildTurn) => void) | null>(null);
+  const turnRef = useRef<((t: ChildTurn) => boolean | void) | null>(null);
   const storyWaiter = useRef<((t: ChildTurn) => void) | null>(null);
   const listener = useListenTurn(
     (t) => (storyWaiter.current ? storyWaiter.current(t) : turnRef.current?.(t)),
@@ -114,6 +114,10 @@ function Main() {
     setAdultMode(false);
     setGateOpen(false);
     if (listener.listening) quiet();
+    else {
+      listener.forget();
+      setMood('idle');
+    }
   };
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => {
@@ -240,6 +244,7 @@ function Main() {
     });
 
   const playStory = async (story: Story) => {
+    listener.forget();
     Speech.stop();
     const token = ++storyToken.current;
     setStoryId(story.id);

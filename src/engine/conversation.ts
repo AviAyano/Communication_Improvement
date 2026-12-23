@@ -1,17 +1,19 @@
 import { ConversationGoal } from '../model/types';
+import { ECHO_EVERY, echoIntros, shouldEcho } from './echo';
 import { colorEcho } from './keywords';
 import { detectWorld, WorldId, worldById } from './worlds';
 
 // On-device conversation engine (v0.2).
 // The character does NOT understand words yet: it knows whether the child spoke,
-// and for how long. It runs a turn-taking script steered by the adult's active goal:
+// and for how long, and it can play the child's own recording back (echo.ts). It runs a turn-taking script steered by the adult's active goal:
 // praise, model a phrase, ask a simple question, wait for the child's turn.
 // A speech-to-text + AI step can later replace `nextLine` without changing the UI.
 
-export type ChildTurn = { spoke: boolean; durationSec: number };
-export type ConversationState = { turn: number; silentInRow: number; childName?: string; world: WorldId };
+/** `speech` = where in the recording the child talked, in seconds; missing when that is unknown. */
+export type ChildTurn = { spoke: boolean; durationSec: number; speech?: { from: number; to: number } };
+export type ConversationState = { turn: number; silentInRow: number; sinceEcho: number; childName?: string; world: WorldId };
 
-export const initialState: ConversationState = { turn: 0, silentInRow: 0, world: 'plain' };
+export const initialState: ConversationState = { turn: 0, silentInRow: 0, sinceEcho: ECHO_EVERY, world: 'plain' };
 
 const praise = ['כל הכבוד!', 'איזה יופי!', 'כיף לי לשמוע אותך!', 'מעולה!', 'וואו, יפה מאוד!'];
 const longPraise = ['איזה משפט ארוך ויפה!', 'וואו, אמרת המון! כל הכבוד!'];
@@ -45,7 +47,7 @@ export function nextLine(
   state: ConversationState,
   child: ChildTurn,
   goal?: ConversationGoal,
-): { text: string; state: ConversationState } {
+): { text: string; state: ConversationState; echoIntro?: string } {
   if (!child.spoke) {
     const silentInRow = state.silentInRow + 1;
     const text =
@@ -62,11 +64,18 @@ export function nextLine(
   const phrases = goal ? [...goal.examplePhrases, goal.title].filter(Boolean) : [];
   if (phrases.length > 0 && turn % 3 === 0) {
     const phrase = pick(phrases, Math.floor(turn / 3) - 1);
-    return { text: `${p} בואו ננסה ביחד: "${phrase}". עכשיו תורך!`, state: { ...state, turn, silentInRow: 0 } };
+    // no echo here: the child should hear only the phrase to practise
+    const sinceEcho = state.sinceEcho + 1;
+    return { text: `${p} בואו ננסה ביחד: "${phrase}". עכשיו תורך!`, state: { ...state, turn, silentInRow: 0, sinceEcho } };
   }
 
   const questions = goal?.topic ? topicQuestions(goal.topic) : genericQuestions;
-  return { text: `${p} ${pick(questions, turn - 1)}`, state: { ...state, turn, silentInRow: 0 } };
+  const echo = shouldEcho(child, state.sinceEcho);
+  return {
+    text: `${p} ${pick(questions, turn - 1)}`,
+    state: { ...state, turn, silentInRow: 0, sinceEcho: echo ? 0 : state.sinceEcho + 1 },
+    echoIntro: echo ? pick(echoIntros, turn) : undefined,
+  };
 }
 
 // ---------------------------------------------------------------------------

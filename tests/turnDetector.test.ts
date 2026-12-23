@@ -37,3 +37,12 @@ test('a microphone that delivers only silence is not speech', () => {
 test('without volume readings, waiting long enough counts as a turn', () => {
   assert.equal(play(() => undefined).spoke, true);
 });
+
+test('the place of the speech in the recording is known, so it can be repeated', () => {
+  const { speech } = play(room(-55, talking));
+  assert.ok(speech && Math.abs(speech.from - 1) < 0.2 && Math.abs(speech.to - 2.5) < 0.2);
+});
+
+test('a single knock is not repeated', () => {
+  assert.equal(play(room(-55, (ms) => ms > 1000 && ms < 1100)).speech, undefined);
+});
