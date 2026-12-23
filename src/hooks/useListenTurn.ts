@@ -43,6 +43,16 @@ export function useListenTurn(onTurn: (t: ChildTurn) => void, allowed: boolean) 
     await recorder.prepareToRecordAsync();
   };
 
+  /** Close a microphone that opened but is not recording. Android refuses to open it again otherwise. */
+  const discard = async () => {
+    try {
+      await recorder.stop();
+    } catch {}
+    try {
+      if (recorder.uri && Platform.OS !== 'web') new File(recorder.uri).delete();
+    } catch {}
+  };
+
   const start = async (): Promise<StartResult> => {
     if (!allowed) return 'off';
     if (listening) return 'ok';
@@ -64,6 +74,7 @@ export function useListenTurn(onTurn: (t: ChildTurn) => void, allowed: boolean) 
         await open();
       }
       if (mine !== generation.current) {
+        await discard();
         await playbackMode();
         return 'cancelled';
       }
@@ -74,6 +85,7 @@ export function useListenTurn(onTurn: (t: ChildTurn) => void, allowed: boolean) 
       return 'ok';
     } catch (e) {
       if (__DEV__) console.warn('mic start failed', e);
+      await discard();
       await playbackMode();
       return 'failed';
     } finally {
