@@ -20,6 +20,7 @@ import Toolbar from './src/components/Toolbar';
 import WorldBackground from './src/components/WorldBackground';
 import { goOnTogether, heardYou, Prop, stories, Story, waitingForYou } from './src/engine/stories';
 import { ChildTurn } from './src/engine/conversation';
+import { createEchoLimit } from './src/engine/echo';
 import { useListenTurn } from './src/hooks/useListenTurn';
 import { plainWorld, WorldId, worlds } from './src/engine/worlds';
 import { Action, Character, ConversationGoal, Stroke } from './src/model/types';
@@ -89,6 +90,19 @@ function Main() {
     consent?.mic === true,
   );
 
+  // how often the child's words are repeated; shared by all characters and kept between uses
+  const echoLimit = useRef(createEchoLimit(0, Date.now()));
+  const [echoWaitMs, setEchoWaitMs] = useState(0);
+  const mayEcho = () => {
+    if (!consent?.echo || !echoLimit.current.take(Date.now())) return false;
+    setEchoWaitMs(echoLimit.current.left(Date.now()));
+    return true;
+  };
+  const resetEcho = () => {
+    echoLimit.current = createEchoLimit(0, Date.now());
+    setEchoWaitMs(0);
+  };
+
   // restore characters and goals from the device
   useEffect(() => {
     sweepTempFiles();
@@ -98,6 +112,8 @@ function Main() {
         setGoals(d.goals);
         setCharacters(d.characters);
         setActiveId(d.activeId);
+        echoLimit.current = createEchoLimit(d.echoWaitMs, Date.now());
+        setEchoWaitMs(d.echoWaitMs);
         if (d.characters.length) setMode('alive');
       }
       setLoaded(true);
@@ -105,14 +121,16 @@ function Main() {
   }, []);
 
   useEffect(() => {
-    if (loaded) save({ characters, activeId, goals, consent });
-  }, [characters, activeId, goals, consent, loaded]);
+    if (loaded) save({ characters, activeId, goals, consent, echoWaitMs });
+  }, [characters, activeId, goals, consent, echoWaitMs, loaded]);
 
   // leaving the app turns the microphone off and closes the adult area
   const leaveRef = useRef(() => {});
   leaveRef.current = () => {
     setAdultMode(false);
     setGateOpen(false);
+    echoLimit.current.pause(Date.now());
+    setEchoWaitMs(echoLimit.current.left(Date.now()));
     if (listener.listening) quiet();
     else {
       listener.forget();
@@ -122,6 +140,7 @@ function Main() {
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => {
       if (s === 'background') leaveRef.current();
+      else if (s === 'active') echoLimit.current.resume(Date.now());
     });
     return () => sub.remove();
   }, []);
@@ -179,6 +198,7 @@ function Main() {
     setCharacters([]);
     setActiveId(null);
     setGoals([]);
+    resetEcho();
     setStrokes([]);
     setBubble(null);
     setWorld('plain');
@@ -288,8 +308,12 @@ function Main() {
       <AdultArea
         goals={goals}
         setGoals={setGoals}
-        choices={{ mic: consent.mic, camera: consent.camera }}
-        setChoices={(c) => setConsent({ ...c, acceptedAt: new Date().toISOString() })}
+        choices={{ mic: consent.mic, camera: consent.camera, echo: consent.echo }}
+        setChoices={(c) => {
+          // switched back on: let the adult hear it on the next turn
+          if (c.echo && !consent.echo) resetEcho();
+          setConsent({ ...c, acceptedAt: new Date().toISOString() });
+        }}
         onWipe={eraseEverything}
         onClose={() => setAdultMode(false)}
       />
@@ -430,6 +454,7 @@ function Main() {
                 }}
                 listener={listener}
                 turnRef={turnRef}
+                mayEcho={mayEcho}
                 onShow={showSpot}
                 closeTray={() => setTray(null)}
                 before={

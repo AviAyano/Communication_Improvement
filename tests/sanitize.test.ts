@@ -7,7 +7,7 @@ const photo = (uri: string) => ({ id: 'p', name: 'n', kind: 'photo', voiceId: 'b
 
 test('keeps valid data unchanged', () => {
   const goal = { id: 'g', childId: 'local', createdBy: 'parent', title: 'לבקש', topic: 'אוכל', targetSkill: 'custom', examplePhrases: ['אני רוצה מים'], difficulty: 1, active: true, createdAt: 'x' };
-  const data = { characters: [drawing, photo('data:image/jpeg;base64,AAAA')], activeId: 'p', goals: [goal], consent: { mic: true, camera: false, acceptedAt: 'x' } };
+  const data = { characters: [drawing, photo('data:image/jpeg;base64,AAAA')], activeId: 'p', goals: [goal], consent: { mic: true, camera: false, echo: false, acceptedAt: 'x' }, echoWaitMs: 5000 };
   assert.deepEqual(sanitize(data), data);
 });
 
@@ -26,7 +26,7 @@ test('limits sizes and drops bad strokes', () => {
 
 test('microphone and camera are off unless a parent chose them', () => {
   assert.equal(sanitize({ characters: [] })?.consent, null);
-  assert.deepEqual(sanitize({ characters: [], consent: { mic: 'yes', acceptedAt: 'x' } })?.consent, { mic: false, camera: false, acceptedAt: 'x' });
+  assert.deepEqual(sanitize({ characters: [], consent: { mic: 'yes', acceptedAt: 'x' } })?.consent, { mic: false, camera: false, echo: true, acceptedAt: 'x' });
 });
 
 test('migrates the old single-drawing format', () => {

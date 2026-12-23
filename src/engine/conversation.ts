@@ -1,5 +1,5 @@
 import { ConversationGoal } from '../model/types';
-import { ECHO_EVERY, echoIntros, shouldEcho } from './echo';
+import { canEcho, echoIntros } from './echo';
 import { colorEcho } from './keywords';
 import { detectWorld, WorldId, worldById } from './worlds';
 
@@ -11,9 +11,9 @@ import { detectWorld, WorldId, worldById } from './worlds';
 
 /** `speech` = where in the recording the child talked, in seconds; missing when that is unknown. */
 export type ChildTurn = { spoke: boolean; durationSec: number; speech?: { from: number; to: number } };
-export type ConversationState = { turn: number; silentInRow: number; sinceEcho: number; childName?: string; world: WorldId };
+export type ConversationState = { turn: number; silentInRow: number; childName?: string; world: WorldId };
 
-export const initialState: ConversationState = { turn: 0, silentInRow: 0, sinceEcho: ECHO_EVERY, world: 'plain' };
+export const initialState: ConversationState = { turn: 0, silentInRow: 0, world: 'plain' };
 
 const praise = ['כל הכבוד!', 'איזה יופי!', 'כיף לי לשמוע אותך!', 'מעולה!', 'וואו, יפה מאוד!'];
 const longPraise = ['איזה משפט ארוך ויפה!', 'וואו, אמרת המון! כל הכבוד!'];
@@ -43,6 +43,7 @@ export function greeting(goal?: ConversationGoal, name?: string): string {
   return `${me} איזה כיף לפגוש אותך. מה שלומך היום?`;
 }
 
+/** `echoIntro` = what to say before playing the child's words back, if it is time for that. */
 export function nextLine(
   state: ConversationState,
   child: ChildTurn,
@@ -65,16 +66,14 @@ export function nextLine(
   if (phrases.length > 0 && turn % 3 === 0) {
     const phrase = pick(phrases, Math.floor(turn / 3) - 1);
     // no echo here: the child should hear only the phrase to practise
-    const sinceEcho = state.sinceEcho + 1;
-    return { text: `${p} בואו ננסה ביחד: "${phrase}". עכשיו תורך!`, state: { ...state, turn, silentInRow: 0, sinceEcho } };
+    return { text: `${p} בואו ננסה ביחד: "${phrase}". עכשיו תורך!`, state: { ...state, turn, silentInRow: 0 } };
   }
 
   const questions = goal?.topic ? topicQuestions(goal.topic) : genericQuestions;
-  const echo = shouldEcho(child, state.sinceEcho);
   return {
     text: `${p} ${pick(questions, turn - 1)}`,
-    state: { ...state, turn, silentInRow: 0, sinceEcho: echo ? 0 : state.sinceEcho + 1 },
-    echoIntro: echo ? pick(echoIntros, turn) : undefined,
+    state: { ...state, turn, silentInRow: 0 },
+    echoIntro: canEcho(child) ? pick(echoIntros, turn) : undefined,
   };
 }
 

@@ -27,6 +27,7 @@ type Props = {
   onInteract?: (source: 'mic' | 'type') => void; // child takes a turn
   listener: Listener; // shared microphone (also used by stories)
   turnRef: React.MutableRefObject<((t: ChildTurn) => boolean | void) | null>;
+  mayEcho: () => boolean; // asked right before a repeat; a yes uses it up
   onShow?: (emoji: string) => void; // show an object on stage (e.g. an orange fish)
   before: React.ReactNode; // dock buttons on each side of the microphone
   after: React.ReactNode;
@@ -56,6 +57,7 @@ export default function TalkBar({
   onInteract,
   listener,
   turnRef,
+  mayEcho,
   onShow,
   before,
   after,
@@ -100,7 +102,7 @@ export default function TalkBar({
   const onTurn = (t: ChildTurn) => {
     const { text, state, echoIntro } = nextLine(conv.current, t, goal);
     conv.current = state;
-    if (!echoIntro) {
+    if (!echoIntro || !mayEcho()) {
       say(text);
       return false;
     }

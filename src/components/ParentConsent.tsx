@@ -12,7 +12,7 @@ import PrivacySettings, { Choices } from './PrivacySettings';
 // Shown once, before the child uses the app. A parent reads what is kept, chooses
 // what to allow, and confirms by answering the adult question.
 export default function ParentConsent({ onAccept }: { onAccept: (c: Choices) => void }) {
-  const [choices, setChoices] = useState<Choices>({ mic: false, camera: false });
+  const [choices, setChoices] = useState<Choices>({ mic: false, camera: false, echo: true });
   const [gate, setGate] = useState(false);
   const [policy, setPolicy] = useState(false);
 

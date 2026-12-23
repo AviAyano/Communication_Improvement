@@ -1,15 +1,18 @@
+import { ECHO_GAP_MS } from '../engine/echo.ts';
 import type { Character, ConversationGoal, Stroke } from '../model/types';
 
 // Everything read back from storage is treated as untrusted input: only known
 // fields with the expected type and size are kept. In particular an image may
 // only be an inline picture, never a web address the app would then load.
 
-export type Consent = { mic: boolean; camera: boolean; acceptedAt: string };
+/** `echo` = the character may play the child's own words back. */
+export type Consent = { mic: boolean; camera: boolean; echo: boolean; acceptedAt: string };
 export type Saved = {
   characters: Character[];
   activeId: string | null;
   goals: ConversationGoal[];
   consent: Consent | null;
+  echoWaitMs: number; // time of use left until the next repeat
 };
 
 export const LIMITS = { characters: 4, goals: 50, strokes: 2000, points: 20000, text: 200, name: 24, image: 2_000_000 };
@@ -107,7 +110,8 @@ export function sanitize(raw: unknown): Saved | null {
     activeId,
     goals: list(raw.goals).slice(0, LIMITS.goals).map(goal).filter((g): g is ConversationGoal => g !== null),
     consent: isObj(c) && typeof c.acceptedAt === 'string'
-      ? { mic: c.mic === true, camera: c.camera === true, acceptedAt: text(c.acceptedAt, 40) }
+      ? { mic: c.mic === true, camera: c.camera === true, echo: c.echo !== false, acceptedAt: text(c.acceptedAt, 40) }
       : null,
+    echoWaitMs: Math.min(ECHO_GAP_MS, Math.max(0, num(raw.echoWaitMs) ?? 0)),
   };
 }
