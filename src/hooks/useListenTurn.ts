@@ -1,4 +1,5 @@
 import {
+  getRecordingPermissionsAsync,
   RecordingPresets,
   requestRecordingPermissionsAsync,
   setAudioModeAsync,
@@ -7,7 +8,7 @@ import {
 import { File } from 'expo-file-system';
 import * as Speech from 'expo-speech';
 import { useEffect, useRef, useState } from 'react';
-import { Platform } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import { ChildTurn } from '../engine/conversation';
 import { createTurnDetector } from '../engine/turnDetector';
 
@@ -43,6 +44,16 @@ export function useListenTurn(onTurn: (t: ChildTurn) => void, allowed: boolean) 
     await recorder.prepareToRecordAsync();
   };
 
+  /** Close a microphone that opened but is not recording. Android refuses to open it again otherwise. */
+  const discard = async () => {
+    try {
+      await recorder.stop();
+    } catch {}
+    try {
+      if (recorder.uri && Platform.OS !== 'web') new File(recorder.uri).delete();
+    } catch {}
+  };
+
   const start = async (): Promise<StartResult> => {
     if (!allowed) return 'off';
     if (listening) return 'ok';
@@ -50,7 +61,10 @@ export function useListenTurn(onTurn: (t: ChildTurn) => void, allowed: boolean) 
     starting.current = true;
     const mine = generation.current;
     try {
-      const perm = await requestRecordingPermissionsAsync();
+      // On Android even a granted request opens a system screen, which counts as leaving the app:
+      // it cancels this turn or crashes the recorder. Ask only when the permission is missing.
+      let perm = await getRecordingPermissionsAsync();
+      if (!perm.granted) perm = await requestRecordingPermissionsAsync();
       if (!perm.granted) return 'denied';
       // let the character's voice release the audio session first (iOS)
       await Speech.stop();
@@ -63,7 +77,8 @@ export function useListenTurn(onTurn: (t: ChildTurn) => void, allowed: boolean) 
         await wait(500);
         await open();
       }
-      if (mine !== generation.current) {
+      if (mine !== generation.current || AppState.currentState === 'background') {
+        await discard();
         await playbackMode();
         return 'cancelled';
       }
@@ -74,6 +89,7 @@ export function useListenTurn(onTurn: (t: ChildTurn) => void, allowed: boolean) 
       return 'ok';
     } catch (e) {
       if (__DEV__) console.warn('mic start failed', e);
+      await discard();
       await playbackMode();
       return 'failed';
     } finally {
@@ -84,6 +100,11 @@ export function useListenTurn(onTurn: (t: ChildTurn) => void, allowed: boolean) 
   // stop the microphone and delete the temporary audio file
   const release = async () => {
     stopping.current = true;
+    try {
+      // On Android the app crashes when it goes to the background, or comes back, while the recorder
+      // is still closing: expo-audio pauses or resumes it in the middle. It skips a paused recorder.
+      if (Platform.OS === 'android') recorder.pause();
+    } catch {}
     try {
       await recorder.stop();
     } catch {}
