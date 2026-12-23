@@ -1,11 +1,25 @@
-import React, { useMemo, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import { Modal, Pressable, StyleSheet, TextInput, View } from 'react-native';
 import { theme } from '../theme/colors';
+import T from '../ui/T';
 
 // Adult area gate, in the spirit of Apple Kids Category / Google Families rules:
-// reached by a long press, then an arithmetic question a young child can't solve.
+// an arithmetic question beyond the multiplication table that older children (up to 12)
+// know by heart. Written in words, and closed for a minute after three wrong answers.
 
-const WORDS = ['אפס', 'אחת', 'שתיים', 'שלוש', 'ארבע', 'חמש', 'שש', 'שבע', 'שמונה', 'תשע'];
+const TEENS = ['שלוש עשרה', 'ארבע עשרה', 'חמש עשרה', 'שש עשרה', 'שבע עשרה', 'שמונה עשרה', 'תשע עשרה']; // 13-19
+const DIGITS = ['שש', 'שבע', 'שמונה', 'תשע']; // 6-9
+const MAX_TRIES = 3;
+const LOCK_MS = 60_000;
+
+// kept outside the component, so closing and reopening the gate does not reset it
+let wrong = 0;
+let lockedUntil = 0;
+
+const newQuestion = () => ({
+  a: Math.floor(Math.random() * TEENS.length),
+  b: Math.floor(Math.random() * DIGITS.length),
+});
 
 export default function ParentGate({
   visible,
@@ -17,19 +31,37 @@ export default function ParentGate({
   onCancel: () => void;
 }) {
   const [answer, setAnswer] = useState('');
-  const q = useMemo(() => {
-    const a = 3 + Math.floor(Math.random() * 7);
-    const b = 3 + Math.floor(Math.random() * 7);
-    return { a, b };
+  const [q, setQ] = useState(newQuestion);
+  const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    if (!visible) return;
+    setAnswer('');
+    setMessage('');
+    setQ(newQuestion());
   }, [visible]);
 
   const check = () => {
-    if (Number(answer) === q.a * q.b) {
-      setAnswer('');
+    const now = Date.now();
+    if (now < lockedUntil) {
+      setMessage('יותר מדי ניסיונות. אפשר לנסות שוב בעוד דקה.');
+      return;
+    }
+    const right = answer.trim() !== '' && Number(answer) === (q.a + 13) * (q.b + 6);
+    setAnswer('');
+    if (right) {
+      wrong = 0;
       onPass();
+      return;
+    }
+    wrong++;
+    setQ(newQuestion());
+    if (wrong >= MAX_TRIES) {
+      wrong = 0;
+      lockedUntil = now + LOCK_MS;
+      setMessage('יותר מדי ניסיונות. אפשר לנסות שוב בעוד דקה.');
     } else {
-      setAnswer('');
-      onCancel();
+      setMessage('התשובה לא נכונה. הנה שאלה חדשה.');
     }
   };
 
@@ -37,24 +69,34 @@ export default function ParentGate({
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onCancel}>
       <View style={styles.backdrop}>
         <View style={styles.card}>
-          <Text style={styles.title}>אזור מבוגרים</Text>
-          <Text style={styles.q}>
-            כמה זה {WORDS[q.a]} כפול {WORDS[q.b]}?
-          </Text>
+          <T weight="bold" style={styles.title}>
+            אזור מבוגרים
+          </T>
+          <T style={styles.q}>
+            כמה זה {TEENS[q.a]} כפול {DIGITS[q.b]}?
+          </T>
           <TextInput
             value={answer}
             onChangeText={setAnswer}
             keyboardType="number-pad"
             style={styles.input}
             maxLength={3}
+            autoFocus
+            returnKeyType="done"
+            onSubmitEditing={check}
             accessibilityLabel="תשובה"
           />
+          {message ? <T style={styles.message}>{message}</T> : null}
           <View style={styles.row}>
             <Pressable onPress={onCancel} style={[styles.btn, styles.cancel]}>
-              <Text style={styles.btnText}>ביטול</Text>
+              <T weight="bold" style={styles.btnText}>
+                ביטול
+              </T>
             </Pressable>
             <Pressable onPress={check} style={styles.btn}>
-              <Text style={[styles.btnText, { color: 'white' }]}>אישור</Text>
+              <T weight="bold" style={[styles.btnText, { color: 'white' }]}>
+                אישור
+              </T>
             </Pressable>
           </View>
         </View>
@@ -64,9 +106,10 @@ export default function ParentGate({
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: '#0006', alignItems: 'center', justifyContent: 'center' },
+  // near the top, so the keyboard never covers the buttons
+  backdrop: { flex: 1, backgroundColor: '#0006', alignItems: 'center', paddingTop: '20%' },
   card: { backgroundColor: 'white', borderRadius: 20, padding: 24, width: 320, gap: 14 },
-  title: { fontSize: 22, fontWeight: '700', color: theme.text, textAlign: 'right' },
+  title: { fontSize: 22, color: theme.text, textAlign: 'right' },
   q: { fontSize: 18, color: theme.text, textAlign: 'right' },
   input: {
     borderWidth: 2,
@@ -76,8 +119,9 @@ const styles = StyleSheet.create({
     padding: 10,
     textAlign: 'center',
   },
+  message: { fontSize: 15, color: theme.text, textAlign: 'right' },
   row: { flexDirection: 'row', gap: 10, justifyContent: 'flex-end' },
   btn: { backgroundColor: theme.accent, paddingVertical: 12, paddingHorizontal: 20, borderRadius: 12 },
   cancel: { backgroundColor: theme.toolbar },
-  btnText: { fontSize: 16, color: theme.text, fontWeight: '600' },
+  btnText: { fontSize: 16, color: theme.text },
 });

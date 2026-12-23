@@ -1,15 +1,20 @@
 import React, { useEffect, useMemo, useRef } from 'react';
-import { Animated, Easing, Pressable, Text } from 'react-native';
+import { Animated, Easing, Pressable, Text, View } from 'react-native';
 import Svg, { ClipPath, Defs, Ellipse, Image as SvgImage, Path } from 'react-native-svg';
 import { WorldId } from '../engine/worlds';
 import { Action, Character, Stroke } from '../model/types';
+import Icon from '../ui/Icon';
+import T from '../ui/T';
 import { pointsToPath } from './DrawingCanvas';
 
 export type Mood = 'idle' | 'listening' | 'talking';
 export type Frame = { x: number; y: number; w: number; h: number };
 
 export function strokesBox(strokes: Stroke[]) {
-  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  let minX = Infinity,
+    minY = Infinity,
+    maxX = -Infinity,
+    maxY = -Infinity;
   for (const s of strokes) {
     if (s.erase) continue;
     for (const p of s.points) {
@@ -116,14 +121,21 @@ export default function CharacterSprite({ character, frame, mood, world, action,
     space: { x: [0, 25, 0, -25, 0], y: [0, -25, -40, -25, 0], r: ['0deg', '12deg', '0deg', '-12deg', '0deg'] },
     nightCity: { x: zero, y: [0, -30, 0, -30, 0], r: flat },
   };
-  const mv = action !== 'none' ? { x: zero, y: zero, r: flat } : moves[world] ?? { x: zero, y: zero, r: flat };
+  const mv = action !== 'none' ? { x: zero, y: zero, r: flat } : (moves[world] ?? { x: zero, y: zero, r: flat });
   const travelX = travel.interpolate({ inputRange: steps, outputRange: mv.x });
   const travelY = travel.interpolate({ inputRange: steps, outputRange: mv.y });
   const travelR = travel.interpolate({ inputRange: steps, outputRange: mv.r });
 
   // action transforms
   const A = (out: number[]) => act.interpolate({ inputRange: [0, 1], outputRange: out });
-  const actY = action === 'jump' ? A([0, -frame.h * 0.6]) : action === 'dribble' ? A([0, -10]) : action === 'cheer' ? A([0, -25]) : A([0, 0]);
+  const actY =
+    action === 'jump'
+      ? A([0, -frame.h * 0.6])
+      : action === 'dribble'
+        ? A([0, -10])
+        : action === 'cheer'
+          ? A([0, -25])
+          : A([0, 0]);
   const actX = action === 'run' ? A([-frame.w * 0.8, frame.w * 0.8]) : A([0, 0]);
   const actR =
     action === 'dance'
@@ -145,28 +157,64 @@ export default function CharacterSprite({ character, frame, mood, world, action,
         width: w,
         height: h,
         transform: [
-          { translateX: travelX }, { translateY: travelY }, { rotate: travelR },
-          { translateX: actX }, { translateY: actY }, { rotate: actR }, { scale: actS },
-          { translateY: bobY }, { rotate: bobR }, { scale: enterScale }, { scale: leanScale }, { scaleY },
+          { translateX: travelX },
+          { translateY: travelY },
+          { rotate: travelR },
+          { translateX: actX },
+          { translateY: actY },
+          { rotate: actR },
+          { scale: actS },
+          { translateY: bobY },
+          { rotate: bobR },
+          { scale: enterScale },
+          { scale: leanScale },
+          { scaleY },
         ],
       }}
     >
-      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`לדבר עם ${character.name}`} style={{ width: w, height: h }}>
+      <Pressable
+        onPress={onPress}
+        accessibilityRole="button"
+        accessibilityLabel={`לדבר עם ${character.name}`}
+        style={{ width: w, height: h }}
+      >
         {world === 'sky' ? (
           <Animated.View style={{ position: 'absolute', left: w * 0.3, top: h * 0.35, transform: [{ scaleX: capeWave }] }}>
             <Svg width={w * 1.1} height={h}>
-              <Path d={`M ${w * 0.2} 0 L ${w * 0.6} 0 L ${w * 1.05} ${h * 0.95} Q ${w * 0.5} ${h * 0.75} ${w * 0.05} ${h * 0.9} Z`} fill="#E57373" opacity={0.9} />
+              <Path
+                d={`M ${w * 0.2} 0 L ${w * 0.6} 0 L ${w * 1.05} ${h * 0.95} Q ${w * 0.5} ${h * 0.75} ${w * 0.05} ${h * 0.9} Z`}
+                fill="#E57373"
+                opacity={0.9}
+              />
             </Svg>
           </Animated.View>
         ) : null}
         <Art character={character} w={w} h={h} />
-        {mood === 'listening' ? <Text style={{ position: 'absolute', right: -30, top: -10, fontSize: 30 }}>👂</Text> : null}
+        {mood === 'listening' ? (
+          <View style={{ position: 'absolute', right: -32, top: -12 }}>
+            <Icon name="ear" size={36} />
+          </View>
+        ) : null}
         {action === 'sleep' ? <Text style={{ position: 'absolute', right: -10, top: -30, fontSize: 28 }}>💤</Text> : null}
       </Pressable>
       {active ? (
-        <Text style={{ position: 'absolute', bottom: -30, alignSelf: 'center', fontSize: 16, fontWeight: '700', color: '#3A4A5A', backgroundColor: '#FFFFFFCC', paddingHorizontal: 8, borderRadius: 8, overflow: 'hidden' }}>
-          {character.name}
-        </Text>
+        <View pointerEvents="none" style={{ position: 'absolute', bottom: -34, left: -40, right: -40, alignItems: 'center' }}>
+          <T
+            weight="bold"
+            center
+            numberOfLines={1}
+            style={{
+              fontSize: 16,
+              backgroundColor: 'white',
+              paddingHorizontal: 12,
+              paddingVertical: 2,
+              borderRadius: 14,
+              overflow: 'hidden',
+            }}
+          >
+            {character.name}
+          </T>
+        </View>
       ) : null}
     </Animated.View>
   );
@@ -182,7 +230,15 @@ function Art({ character, w, h }: { character: Character; w: number; h: number }
             <Ellipse cx={w / 2} cy={h / 2} rx={w / 2 - 2} ry={h / 2 - 2} />
           </ClipPath>
         </Defs>
-        <SvgImage href={{ uri: character.image.uri }} x={0} y={0} width={w} height={h} preserveAspectRatio="xMidYMid slice" clipPath={`url(#${clipId})`} />
+        <SvgImage
+          href={{ uri: character.image.uri }}
+          x={0}
+          y={0}
+          width={w}
+          height={h}
+          preserveAspectRatio="xMidYMid slice"
+          clipPath={`url(#${clipId})`}
+        />
         <Ellipse cx={w / 2} cy={h / 2} rx={w / 2 - 2} ry={h / 2 - 2} stroke="white" strokeWidth={3} fill="none" />
       </Svg>
     );
@@ -192,7 +248,15 @@ function Art({ character, w, h }: { character: Character; w: number; h: number }
   return (
     <Svg style={{ position: 'absolute', left: 0, top: 0 }} width={w} height={h} viewBox={`${b.x} ${b.y} ${b.w} ${b.h}`}>
       {strokes.map((s) => (
-        <Path key={s.id} d={pointsToPath(s.points)} stroke={s.color} strokeWidth={s.width} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+        <Path
+          key={s.id}
+          d={pointsToPath(s.points)}
+          stroke={s.color}
+          strokeWidth={s.width}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          fill="none"
+        />
       ))}
     </Svg>
   );

@@ -12,13 +12,16 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  Text,
   TextInput,
   View,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Character } from '../model/types';
 import { voicePresets } from '../model/voices';
 import { theme } from '../theme/colors';
+import T, { fonts } from '../ui/T';
+import { IconName } from '../ui/Icon';
+import ToyButton from '../ui/ToyButton';
 
 // Turn the child's real-world characters (paper cut-outs, toys, drawings on paper)
 // into app characters:
@@ -45,7 +48,11 @@ function cleanup() {
 
 const sizeOf = (uri: string) =>
   new Promise<{ w: number; h: number }>((res) =>
-    Image.getSize(uri, (w, h) => res({ w, h }), () => res({ w: 0, h: 0 })),
+    Image.getSize(
+      uri,
+      (w, h) => res({ w, h }),
+      () => res({ w: 0, h: 0 }),
+    ),
   );
 
 export default function CaptureFlow({
@@ -59,6 +66,7 @@ export default function CaptureFlow({
   onDone: (made: Character[]) => void;
   onCancel: () => void;
 }) {
+  const insets = useSafeAreaInsets();
   const [step, setStep] = useState<Step>('choose');
   const [busy, setBusy] = useState(false);
   const [frames, setFrames] = useState<Pic[]>([]);
@@ -142,7 +150,7 @@ export default function CaptureFlow({
       };
       const r = how === 'library' ? await ImagePicker.launchImageLibraryAsync(opts) : await ImagePicker.launchCameraAsync(opts);
       if (!r.canceled && r.assets?.[0]) await handleAsset(r.assets[0]);
-    } catch (e) {
+    } catch {
       setError('משהו השתבש. אפשר לנסות שוב.');
     } finally {
       setBusy(false);
@@ -168,14 +176,18 @@ export default function CaptureFlow({
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={cancel}>
-      <View style={styles.page}>
+      <View style={[styles.page, { paddingTop: insets.top + 12, paddingBottom: insets.bottom + 12 }]}>
         <View style={styles.header}>
-          <Pressable onPress={cancel} style={styles.close} accessibilityLabel="ביטול">
-            <Text style={{ fontSize: 20 }}>✕</Text>
-          </Pressable>
-          <Text style={styles.h1}>
-            {step === 'choose' ? 'דמות מהעולם האמיתי' : step === 'frames' ? 'באיזו תמונה רואים את הדמות?' : step === 'crop' ? 'שמים את העיגול על הדמות' : 'איך קוראים לדמות?'}
-          </Text>
+          <ToyButton size={48} icon="close" a11y="ביטול" onPress={cancel} />
+          <T weight="bold" style={styles.h1}>
+            {step === 'choose'
+              ? 'דמות מהעולם האמיתי'
+              : step === 'frames'
+                ? 'באיזו תמונה רואים את הדמות?'
+                : step === 'crop'
+                  ? 'שמים את העיגול על הדמות'
+                  : 'איך קוראים לדמות?'}
+          </T>
         </View>
 
         {made.length > 0 && step !== 'name' ? (
@@ -183,24 +195,22 @@ export default function CaptureFlow({
             {made.map((m) => (
               <View key={m.id} style={{ alignItems: 'center' }}>
                 <Image source={{ uri: m.image!.uri }} style={styles.madeThumb} />
-                <Text style={styles.small}>{m.name}</Text>
+                <T style={styles.small}>{m.name}</T>
               </View>
             ))}
-            <Pressable onPress={finish} style={styles.doneBtn} accessibilityRole="button" accessibilityLabel="סיימתי">
-              <Text style={styles.doneText}>סיימתי ✨</Text>
-            </Pressable>
+            <ToyButton row size={52} face="leaf" icon="wake" label="סיימתי" onPress={finish} style={{ marginStart: 'auto' }} />
           </View>
         ) : null}
 
         {busy ? <ActivityIndicator size="large" color={theme.accent} style={{ marginTop: 40 }} /> : null}
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? <T style={styles.error}>{error}</T> : null}
 
         {step === 'choose' && !busy ? (
           <View style={styles.choose}>
-            <Big emoji="🎥" label="לצלם סרטון" onPress={() => launch('video')} />
-            <Big emoji="📷" label="לצלם תמונה" onPress={() => launch('photo')} />
-            <Big emoji="🖼️" label="לבחור מהגלריה" onPress={() => launch('library')} />
-            <Text style={styles.note}>הסרטון והתמונות נשארים רק בטלפון ונמחקים בסוף. נשמרת רק הדמות שגזרתם.</Text>
+            <Big icon="video" label="לצלם סרטון" onPress={() => launch('video')} />
+            <Big icon="camera" label="לצלם תמונה" onPress={() => launch('photo')} />
+            <Big icon="gallery" label="לבחור מהגלריה" onPress={() => launch('library')} />
+            <T style={styles.note}>הסרטון והתמונות נשארים רק בטלפון ונמחקים בסוף. נשמרת רק הדמות שגזרתם.</T>
           </View>
         ) : null}
 
@@ -243,14 +253,11 @@ export default function CaptureFlow({
               style={styles.input}
               accessibilityLabel="שם הדמות"
               maxLength={16}
+              autoComplete="off"
             />
             <View style={{ flexDirection: 'row', gap: 10 }}>
-              <Pressable onPress={() => setStep('crop')} style={[styles.btn, { backgroundColor: theme.toolbar }]}>
-                <Text style={styles.btnText}>לגזור שוב</Text>
-              </Pressable>
-              <Pressable onPress={save} style={[styles.btn, { backgroundColor: '#81C784' }]} accessibilityLabel="שמירת הדמות">
-                <Text style={[styles.btnText, { color: 'white' }]}>שמירה ✨</Text>
-              </Pressable>
+              <ToyButton row size={56} icon="scissors" label="לגזור שוב" onPress={() => setStep('crop')} />
+              <ToyButton row size={56} face="leaf" icon="wake" label="שמירה" a11y="שמירת הדמות" onPress={save} />
             </View>
           </View>
         ) : null}
@@ -259,13 +266,8 @@ export default function CaptureFlow({
   );
 }
 
-function Big({ emoji, label, onPress }: { emoji: string; label: string; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} style={styles.big} accessibilityRole="button" accessibilityLabel={label}>
-      <Text style={{ fontSize: 40 }}>{emoji}</Text>
-      <Text style={styles.bigText}>{label}</Text>
-    </Pressable>
-  );
+function Big({ icon, label, onPress }: { icon: IconName; label: string; onPress: () => void }) {
+  return <ToyButton row size={84} face="sky" icon={icon} label={label} onPress={onPress} style={{ alignItems: 'stretch' }} />;
 }
 
 // Move an oval over the character, resize it with big buttons, then cut.
@@ -353,50 +355,46 @@ function Cropper({ pic, onCut, onBack }: { pic: Pic; onCut: (c: Pic) => void; on
         ) : null}
       </View>
       <View style={styles.cropBar}>
-        {onBack ? <Small label="⬅️" a11y="תמונה אחרת" onPress={onBack} /> : null}
-        <Small label="➖" a11y="קטן יותר" onPress={() => grow(0.88, 0.88)} />
-        <Small label="➕" a11y="גדול יותר" onPress={() => grow(1.12, 1.12)} />
-        <Small label="↔️" a11y="רחב יותר" onPress={() => grow(1.1, 0.95)} />
-        <Small label="↕️" a11y="גבוה יותר" onPress={() => grow(0.95, 1.1)} />
-        <Pressable onPress={doCut} disabled={busy} style={[styles.btn, { backgroundColor: '#81C784' }]} accessibilityLabel="גזירה">
-          <Text style={[styles.btnText, { color: 'white' }]}>{busy ? '...' : '✂️ גזירה'}</Text>
-        </Pressable>
+        {onBack ? <Small icon="back" a11y="תמונה אחרת" onPress={onBack} /> : null}
+        <Small icon="minus" a11y="קטן יותר" onPress={() => grow(0.88, 0.88)} />
+        <Small icon="plus" a11y="גדול יותר" onPress={() => grow(1.12, 1.12)} />
+        <Small icon="wide" a11y="רחב יותר" onPress={() => grow(1.1, 0.95)} />
+        <Small icon="tall" a11y="גבוה יותר" onPress={() => grow(0.95, 1.1)} />
+        <ToyButton row size={52} face="leaf" icon="scissors" label="גזירה" disabled={busy} onPress={doCut} />
       </View>
     </View>
   );
 }
 
-function Small({ label, a11y, onPress }: { label: string; a11y: string; onPress: () => void }) {
-  return (
-    <Pressable onPress={onPress} style={styles.small56} accessibilityRole="button" accessibilityLabel={a11y}>
-      <Text style={{ fontSize: 24 }}>{label}</Text>
-    </Pressable>
-  );
+function Small({ icon, a11y, onPress }: { icon: IconName; a11y: string; onPress: () => void }) {
+  return <ToyButton size={52} icon={icon} a11y={a11y} onPress={onPress} />;
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: theme.canvas, padding: 16, paddingTop: 52, gap: 12 },
+  page: { flex: 1, backgroundColor: theme.canvas, padding: 16, gap: 12 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  h1: { fontSize: 22, fontWeight: '700', color: theme.text, flexShrink: 1, textAlign: 'right' },
-  close: { padding: 10 },
+  h1: { fontSize: 22, color: theme.text, flexShrink: 1, textAlign: 'right' },
   choose: { gap: 14, marginTop: 20 },
-  big: { backgroundColor: 'white', borderRadius: 20, padding: 18, flexDirection: 'row', alignItems: 'center', gap: 16, borderWidth: 2, borderColor: theme.toolbarBorder },
-  bigText: { fontSize: 22, color: theme.text, fontWeight: '600' },
   note: { fontSize: 14, color: theme.text, opacity: 0.7, textAlign: 'right', marginTop: 8 },
   error: { fontSize: 16, color: theme.danger, textAlign: 'right' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, justifyContent: 'center' },
   frameThumb: { width: 160, height: 110, borderRadius: 12, backgroundColor: '#ddd' },
   cropBox: { flex: 1, backgroundColor: '#222', borderRadius: 16, overflow: 'hidden' },
   cropBar: { flexDirection: 'row', gap: 8, justifyContent: 'center', flexWrap: 'wrap' },
-  small56: { width: 56, height: 56, borderRadius: 16, backgroundColor: 'white', alignItems: 'center', justifyContent: 'center' },
-  btn: { height: 56, paddingHorizontal: 18, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
-  btnText: { fontSize: 18, fontWeight: '700', color: theme.text },
   nameStep: { alignItems: 'center', gap: 16, marginTop: 10 },
   preview: { height: 220, maxWidth: '90%' },
-  input: { width: '90%', borderWidth: 2, borderColor: theme.toolbarBorder, borderRadius: 14, padding: 12, fontSize: 22, textAlign: 'center', backgroundColor: 'white' },
+  input: {
+    width: '90%',
+    borderWidth: 2,
+    borderColor: theme.toolbarBorder,
+    borderRadius: 14,
+    padding: 12,
+    fontSize: 22,
+    fontFamily: fonts.regular,
+    textAlign: 'center',
+    backgroundColor: 'white',
+  },
   madeRow: { flexDirection: 'row', gap: 10, alignItems: 'center', flexWrap: 'wrap' },
   madeThumb: { width: 54, height: 54, borderRadius: 27 },
   small: { fontSize: 12, color: theme.text },
-  doneBtn: { marginStart: 'auto', backgroundColor: theme.accent, borderRadius: 14, paddingHorizontal: 16, height: 48, justifyContent: 'center' },
-  doneText: { color: 'white', fontSize: 18, fontWeight: '700' },
 });

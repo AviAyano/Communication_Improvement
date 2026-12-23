@@ -1,12 +1,18 @@
 import * as Speech from 'expo-speech';
 import { StatusBar } from 'expo-status-bar';
 import React, { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, SafeAreaView, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { AppState, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import { Fredoka_400Regular } from '@expo-google-fonts/fredoka/400Regular';
+import { Fredoka_500Medium } from '@expo-google-fonts/fredoka/500Medium';
+import { Fredoka_600SemiBold } from '@expo-google-fonts/fredoka/600SemiBold';
+import { useFonts } from 'expo-font';
 import AdultArea from './src/components/AdultArea';
 import CaptureFlow from './src/components/CaptureFlow';
 import { Mood } from './src/components/CharacterSprite';
 import ConfirmDelete from './src/components/ConfirmDelete';
 import DrawingCanvas from './src/components/DrawingCanvas';
+import ParentConsent from './src/components/ParentConsent';
 import ParentGate from './src/components/ParentGate';
 import Stage from './src/components/Stage';
 import TalkBar from './src/components/TalkBar';
@@ -15,17 +21,35 @@ import WorldBackground from './src/components/WorldBackground';
 import { goOnTogether, heardYou, Prop, stories, Story, waitingForYou } from './src/engine/stories';
 import { ChildTurn } from './src/engine/conversation';
 import { useListenTurn } from './src/hooks/useListenTurn';
-import { WorldId, worlds } from './src/engine/worlds';
+import { plainWorld, WorldId, worlds } from './src/engine/worlds';
 import { Action, Character, ConversationGoal, Stroke } from './src/model/types';
 import { voicePresets } from './src/model/voices';
-import { load, save } from './src/storage';
+import { sweepTempFiles } from './src/security/tempFiles';
+import { Consent, load, save, wipe } from './src/storage';
 import { brushSizes, crayons, theme } from './src/theme/colors';
+import Icon, { IconName } from './src/ui/Icon';
+import ToyButton from './src/ui/ToyButton';
 import { speakLikeCartoon, useBestVoice } from './src/voice/cartoonVoice';
 
 type Mode = 'draw' | 'alive';
 const MAX_CHARACTERS = 4;
 
+type Tray = 'story' | 'world' | 'friends' | null;
+
 export default function App() {
+  const [fontsReady, fontError] = useFonts({ Fredoka_400Regular, Fredoka_500Medium, Fredoka_600SemiBold });
+  if (!fontsReady && !fontError) return <View style={styles.root} />;
+  return (
+    <SafeAreaProvider>
+      <StatusBar style="dark" />
+      <Main />
+    </SafeAreaProvider>
+  );
+}
+
+function Main() {
+  const [tray, setTray] = useState<Tray>(null);
+  const toggleTray = (t: Tray) => setTray((now) => (now === t ? null : t));
   const [loaded, setLoaded] = useState(false);
   const [mode, setMode] = useState<Mode>('draw');
   const [strokes, setStrokes] = useState<Stroke[]>([]);
@@ -36,6 +60,7 @@ export default function App() {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [captureOpen, setCaptureOpen] = useState(false);
   const [adultMode, setAdultMode] = useState(false);
+  const [consent, setConsent] = useState<Consent | null>(null);
   const [goals, setGoals] = useState<ConversationGoal[]>([]);
   const [characters, setCharacters] = useState<Character[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -59,15 +84,20 @@ export default function App() {
   // story turns go to the waiting story step
   const turnRef = useRef<((t: ChildTurn) => void) | null>(null);
   const storyWaiter = useRef<((t: ChildTurn) => void) | null>(null);
-  const listener = useListenTurn((t) => (storyWaiter.current ? storyWaiter.current(t) : turnRef.current?.(t)));
+  const listener = useListenTurn(
+    (t) => (storyWaiter.current ? storyWaiter.current(t) : turnRef.current?.(t)),
+    consent?.mic === true,
+  );
 
   // restore characters and goals from the device
   useEffect(() => {
+    sweepTempFiles();
     load().then((d) => {
       if (d) {
-        setGoals(d.goals ?? []);
+        setConsent(d.consent);
+        setGoals(d.goals);
         setCharacters(d.characters);
-        setActiveId(d.activeId ?? d.characters[0]?.id ?? null);
+        setActiveId(d.activeId);
         if (d.characters.length) setMode('alive');
       }
       setLoaded(true);
@@ -75,8 +105,22 @@ export default function App() {
   }, []);
 
   useEffect(() => {
-    if (loaded) save({ characters, activeId, goals });
-  }, [characters, activeId, goals, loaded]);
+    if (loaded) save({ characters, activeId, goals, consent });
+  }, [characters, activeId, goals, consent, loaded]);
+
+  // leaving the app turns the microphone off and closes the adult area
+  const leaveRef = useRef(() => {});
+  leaveRef.current = () => {
+    setAdultMode(false);
+    setGateOpen(false);
+    if (listener.listening) quiet();
+  };
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'background') leaveRef.current();
+    });
+    return () => sub.remove();
+  }, []);
 
   const activeGoal = goals.find((g) => g.active);
   const active = characters.find((c) => c.id === activeId) ?? characters[0];
@@ -118,8 +162,30 @@ export default function App() {
     setProps([]);
   };
 
+  /** End any story and turn the microphone off, without the character answering. */
+  const quiet = () => {
+    listener.cancel();
+    stopStory();
+    setMood('idle');
+  };
+
+  const eraseEverything = async () => {
+    await wipe();
+    sweepTempFiles();
+    setCharacters([]);
+    setActiveId(null);
+    setGoals([]);
+    setStrokes([]);
+    setBubble(null);
+    setWorld('plain');
+    setMode('draw');
+    setConsent(null); // back to the parent screen
+    setAdultMode(false);
+  };
+
   const deleteCharacter = () => {
     setConfirmOpen(false);
+    setTray(null);
     stopStory();
     if (mode === 'draw') {
       setStrokes([]);
@@ -209,14 +275,98 @@ export default function App() {
 
   if (!loaded) return <View style={styles.root} />;
 
-  if (adultMode) {
-    return <AdultArea goals={goals} setGoals={setGoals} onClose={() => setAdultMode(false)} />;
+  if (!consent) {
+    return <ParentConsent onAccept={(c) => setConsent({ ...c, acceptedAt: new Date().toISOString() })} />;
   }
+
+  if (adultMode) {
+    return (
+      <AdultArea
+        goals={goals}
+        setGoals={setGoals}
+        choices={{ mic: consent.mic, camera: consent.camera }}
+        setChoices={(c) => setConsent({ ...c, acceptedAt: new Date().toISOString() })}
+        onWipe={eraseEverything}
+        onClose={() => setAdultMode(false)}
+      />
+    );
+  }
+
+  // what opens above the dock: stories, worlds, or actions on the characters
+  const trayContent =
+    tray === 'story' ? (
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tray}>
+        {stories.map((s) => (
+          <ToyButton
+            key={s.id}
+            face="sun"
+            icon={s.id as IconName}
+            label={s.labelHe}
+            a11y={`סיפור: ${s.labelHe}`}
+            selected={storyId === s.id}
+            onPress={() => {
+              if (storyId === s.id) return stopStory();
+              setTray(null);
+              playStory(s);
+            }}
+          />
+        ))}
+      </ScrollView>
+    ) : tray === 'world' ? (
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tray}>
+        {[plainWorld, ...worlds].map((w) => (
+          <ToyButton
+            key={w.id}
+            face="sky"
+            icon={w.id === 'plain' ? 'paper' : w.id}
+            label={w.labelHe}
+            a11y={`לעבור לעולם: ${w.labelHe}`}
+            selected={world === w.id}
+            onPress={() => {
+              setTray(null);
+              setWorld(w.id);
+            }}
+          />
+        ))}
+      </ScrollView>
+    ) : tray === 'friends' ? (
+      <View style={[styles.tray, { alignSelf: 'center' }]}>
+        <ToyButton
+          face="leaf"
+          icon="pencil"
+          label="לצייר"
+          a11y="לצייר דמות חדשה"
+          disabled={full}
+          onPress={() => {
+            quiet();
+            setTray(null);
+            setBubble(null);
+            setStrokes([]);
+            setMode('draw');
+          }}
+        />
+        {consent?.camera ? (
+          <ToyButton
+            face="leaf"
+            icon="camera"
+            label="לצלם"
+            a11y="דמות מסרטון או מתמונה"
+            disabled={full}
+            onPress={() => {
+              quiet();
+              setTray(null);
+              Speech.stop();
+              setCaptureOpen(true);
+            }}
+          />
+        ) : null}
+        <ToyButton face="rose" icon="trash" label="למחוק" a11y="מחיקת הדמות" onPress={() => setConfirmOpen(true)} />
+      </View>
+    ) : null;
 
   return (
     <SafeAreaView style={styles.root}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <StatusBar style="dark" />
+      <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding">
         <View style={{ flex: 1 }}>
           {mode === 'draw' ? (
             <>
@@ -228,36 +378,37 @@ export default function App() {
                 erase={erase}
               />
               {characters.length ? (
-                <Pressable
+                <ToyButton
+                  size={52}
+                  icon="home"
+                  a11y="חזרה לדמויות"
                   style={styles.backBtn}
                   onPress={() => {
                     setStrokes([]);
                     setMode('alive');
                   }}
-                  accessibilityRole="button"
-                  accessibilityLabel="חזרה לדמויות"
-                >
-                  <Text style={{ fontSize: 26 }}>🏠</Text>
-                </Pressable>
+                />
               ) : null}
             </>
           ) : (
             <>
-              <WorldBackground world={world} />
-              <Stage
-                characters={characters}
-                activeId={active?.id ?? null}
-                setActiveId={(id) => {
-                  setActiveId(id);
-                  setBubble(null);
-                }}
-                mood={mood}
-                world={world}
-                bubble={bubble}
-                actions={actions}
-                props={props}
-                spot={spot}
-              />
+              <View style={{ flex: 1 }}>
+                <WorldBackground world={world} />
+                <Stage
+                  characters={characters}
+                  activeId={active?.id ?? null}
+                  setActiveId={(id) => {
+                    setActiveId(id);
+                    setBubble(null);
+                  }}
+                  mood={mood}
+                  world={world}
+                  bubble={bubble}
+                  actions={actions}
+                  props={props}
+                  spot={spot}
+                />
+              </View>
               <TalkBar
                 key={active?.id}
                 goal={activeGoal}
@@ -276,6 +427,37 @@ export default function App() {
                 listener={listener}
                 turnRef={turnRef}
                 onShow={showSpot}
+                closeTray={() => setTray(null)}
+                before={
+                  <>
+                    <ToyButton
+                      size={54}
+                      face="sky"
+                      icon="space"
+                      label="עולמות"
+                      selected={tray === 'world'}
+                      onPress={() => toggleTray('world')}
+                    />
+                    <ToyButton
+                      size={54}
+                      face="sun"
+                      icon="book"
+                      label="סיפור"
+                      selected={tray === 'story'}
+                      onPress={() => toggleTray('story')}
+                    />
+                  </>
+                }
+                after={
+                  <ToyButton
+                    size={54}
+                    icon="friends"
+                    label="דמויות"
+                    selected={tray === 'friends'}
+                    onPress={() => toggleTray('friends')}
+                  />
+                }
+                tray={trayContent}
               />
             </>
           )}
@@ -286,7 +468,7 @@ export default function App() {
             style={styles.gear}
             accessibilityLabel="אזור מבוגרים, לחיצה ארוכה"
           >
-            <Text style={{ fontSize: 18, opacity: 0.4 }}>⚙️</Text>
+            <Icon name="adults" size={30} />
           </Pressable>
         </View>
 
@@ -303,78 +485,7 @@ export default function App() {
             onClear={() => setConfirmOpen(true)}
             onSave={bringToLife}
           />
-        ) : (
-          <View style={styles.aliveWrap}>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pickRow}>
-              <Text style={styles.rowLabel}>סיפור:</Text>
-              {stories.map((s) => (
-                <Pressable
-                  key={s.id}
-                  onPress={() => (storyId === s.id ? stopStory() : playStory(s))}
-                  style={[styles.pickBtn, storyId === s.id && styles.pickOn]}
-                  accessibilityRole="button"
-                  accessibilityLabel={`סיפור: ${s.labelHe}`}
-                >
-                  <Text style={{ fontSize: 24 }}>{s.emoji}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pickRow}>
-              <Text style={styles.rowLabel}>עולם:</Text>
-              {[{ id: 'plain' as WorldId, emoji: '🎨', labelHe: 'דף הציור' }, ...worlds].map((w) => (
-                <Pressable
-                  key={w.id}
-                  onPress={() => setWorld(w.id)}
-                  style={[styles.pickBtn, world === w.id && styles.pickOn]}
-                  accessibilityRole="button"
-                  accessibilityLabel={`לעבור לעולם: ${w.labelHe}`}
-                >
-                  <Text style={{ fontSize: 24 }}>{w.emoji}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-            <View style={styles.aliveBar}>
-              <Pressable
-                style={[styles.aliveBtn, full && { opacity: 0.4 }]}
-                disabled={full}
-                onPress={() => {
-                  stopStory();
-                  setBubble(null);
-                  setMood('idle');
-                  setStrokes([]);
-                  setMode('draw');
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="לצייר דמות חדשה"
-              >
-                <Text style={styles.aliveEmoji}>✏️</Text>
-                <Text style={styles.aliveText}>ציור</Text>
-              </Pressable>
-              <Pressable
-                style={[styles.aliveBtn, full && { opacity: 0.4 }]}
-                disabled={full}
-                onPress={() => {
-                  stopStory();
-                  Speech.stop();
-                  setCaptureOpen(true);
-                }}
-                accessibilityRole="button"
-                accessibilityLabel="דמות מסרטון או מתמונה"
-              >
-                <Text style={styles.aliveEmoji}>🎥</Text>
-                <Text style={styles.aliveText}>מצילום</Text>
-              </Pressable>
-              <Pressable
-                style={styles.aliveBtn}
-                onPress={() => setConfirmOpen(true)}
-                accessibilityRole="button"
-                accessibilityLabel="מחיקת הדמות"
-              >
-                <Text style={styles.aliveEmoji}>🗑️</Text>
-              </Pressable>
-            </View>
-          </View>
-        )}
+        ) : null}
       </KeyboardAvoidingView>
 
       <ConfirmDelete visible={confirmOpen} onYes={deleteCharacter} onNo={() => setConfirmOpen(false)} />
@@ -392,6 +503,7 @@ export default function App() {
         onCancel={() => setGateOpen(false)}
         onPass={() => {
           setGateOpen(false);
+          quiet();
           setAdultMode(true);
         }}
       />
@@ -401,44 +513,7 @@ export default function App() {
 
 const styles = StyleSheet.create({
   root: { flex: 1, backgroundColor: theme.canvas },
-  gear: { position: 'absolute', left: 12, top: 12, padding: 8 },
-  backBtn: {
-    position: 'absolute',
-    right: 16,
-    top: 16,
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: 'white',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  aliveWrap: { backgroundColor: theme.toolbar, borderTopWidth: 2, borderColor: theme.toolbarBorder, paddingTop: 6 },
-  pickRow: { gap: 8, paddingHorizontal: 12, paddingTop: 6, alignItems: 'center' },
-  rowLabel: { fontSize: 14, color: theme.text, fontWeight: '600', width: 44 },
-  pickBtn: {
-    width: 46,
-    height: 46,
-    borderRadius: 23,
-    backgroundColor: 'white',
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 3,
-    borderColor: 'transparent',
-  },
-  pickOn: { borderColor: theme.accent },
-  aliveBar: { flexDirection: 'row', gap: 10, padding: 10, justifyContent: 'center' },
-  aliveBtn: {
-    height: 52,
-    minWidth: 52,
-    paddingHorizontal: 12,
-    borderRadius: 16,
-    backgroundColor: 'white',
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-  },
-  aliveEmoji: { fontSize: 24 },
-  aliveText: { fontSize: 16, color: theme.text, fontWeight: '600' },
+  gear: { position: 'absolute', left: 8, top: 8, padding: 8, opacity: 0.55 },
+  backBtn: { position: 'absolute', right: 12, top: 10 },
+  tray: { flexDirection: 'row', gap: 14, paddingHorizontal: 16, flexGrow: 1, justifyContent: 'center' },
 });

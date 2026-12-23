@@ -6,14 +6,20 @@ import { VoicePreset } from '../model/types';
 // 1. picks the best-quality installed voice for the language ("Enhanced" / premium on iOS),
 // 2. speaks sentence by sentence with small natural pauses,
 // 3. adds lively intonation: questions rise, exclamations are brighter, pitch varies a little.
-// Everything stays on the device.
+// Everything stays on the device: Android also lists voices that send the text to a
+// server (their names end in "-network"), and those are never chosen.
+
+// Android may report Hebrew by its old code, "iw"
+const SPOKEN: Record<string, RegExp> = { he: /^(he|iw)/i };
 
 export function useBestVoice(lang: string): string | undefined {
   const [id, setId] = useState<string | undefined>();
   useEffect(() => {
     Speech.getAvailableVoicesAsync()
       .then((voices) => {
-        const mine = voices.filter((v) => v.language?.toLowerCase().startsWith(lang));
+        const mine = voices.filter(
+          (v) => SPOKEN[lang]?.test(v.language ?? '') && !/network/i.test(`${v.identifier} ${v.name}`),
+        );
         if (!mine.length) return;
         const score = (v: Speech.Voice) =>
           (v.quality === Speech.VoiceQuality.Enhanced ? 10 : 0) +
